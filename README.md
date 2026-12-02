@@ -1,16 +1,15 @@
 # PowerVoice
 
-PowerVoice opens ChatGPT Voice from the power button on a OnePlus Ace 5. Unlock
-the phone, hold Power for approximately one second, and release. Select **Live**
-under **ChatGPT → Settings → Voice → Model** if that is the experience you want.
+PowerVoice launches ChatGPT Voice from the physical power button. With the
+default settings, unlock the phone, hold Power for about a second, and release.
+Select **Live** under **ChatGPT → Settings → Voice → Model** to use Live.
 
 [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 ## Install
 
-Test target: ARM64 OnePlus Ace 5 (PKG110), China-region ColorOS 17, with the
-official ChatGPT app. ADB must already be authorized on the phone. On macOS
-or Linux, install Android platform-tools and Android NDK 29.0.14206865.
+ADB must already be authorized on the phone. On macOS or Linux, install
+Android platform-tools and Android NDK 29.0.14206865.
 Set `ANDROID_SDK_ROOT` for a custom SDK path and `ANDROID_NDK_HOME` for a
 different NDK location. Building requires no network once these tools are installed.
 
@@ -21,9 +20,28 @@ adb devices
 ```
 
 Installation adds the ChatGPT Quick Settings tile and saves the current ColorOS
-power-key wakeup setting. `stop` restores that setting. A 0.5–2.5 second hold on
-an unlocked phone can start Voice. The listener skips short presses, longer
-holds and presses combined with either volume key.
+power-key wakeup setting. `stop` restores that setting.
+
+## Adjust the hold duration
+
+The default window is **500–2500 ms**. Both ends are inclusive. Voice starts
+when Power is released, provided the phone is awake and unlocked and neither
+volume key was used in the gesture.
+
+```sh
+./bin/power-voice --serial DEVICE_SERIAL hold
+./bin/power-voice --serial DEVICE_SERIAL hold 700 2200
+./bin/power-voice --serial DEVICE_SERIAL hold reset
+```
+
+Use positive whole milliseconds with the minimum at or below the maximum.
+Changes are saved on the phone and take effect on the next Power press.
+
+## Compatibility
+
+Tested on **OnePlus Ace 5** (ARM64) running **Android 17 · ColorOS 17.0.0.105**
+with the official ChatGPT Android app. The installer checks for the tested
+model before making changes.
 
 ## Recovery
 
