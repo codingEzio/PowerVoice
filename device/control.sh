@@ -132,6 +132,11 @@ case "$operation" in
         restore_key
         ;;
     status) ;;
+    hold)
+        shift 2
+        ./listener --hold "$@"
+        exit
+        ;;
     receiver)
         stop_guard
         printf '%s\n' "${3-}" > status_receiver

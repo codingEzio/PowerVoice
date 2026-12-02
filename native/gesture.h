@@ -3,16 +3,26 @@
 #define POWER_VOICE_GESTURE_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 enum key { VOLUME_DOWN, VOLUME_UP, POWER, KEY_COUNT };
+
+struct hold_window {
+    uint32_t min_ms;
+    uint32_t max_ms;
+};
+
+extern const struct hold_window default_hold_window;
 
 struct gesture {
     bool down[KEY_COUNT];
     bool chord;
-    double power_down_at;
+    uint64_t power_down_us;
+    struct hold_window hold;
 };
 
-// Returns true when a completed Power press should open Voice.
-bool update_gesture(struct gesture *gesture, int key, bool down, double seconds);
+// Capture the window on Power down and decide when Power is released.
+bool update_gesture(struct gesture *gesture, enum key key, bool down,
+                    uint64_t time_us, struct hold_window window);
 
 #endif

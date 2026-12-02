@@ -22,6 +22,12 @@ ${CC:-cc} -std=c17 -Wall -Wextra -Werror -I"$root/native" \
 "$scratch/gesture_test"
 printf 'Gesture checks passed.\n'
 
+${CC:-cc} -std=c17 -Wall -Wextra -Werror -I"$root/native" \
+    "$root/native/gesture.c" "$root/native/hold_settings.c" \
+    "$root/tests/hold_settings_test.c" -o "$scratch/hold_settings_test"
+(cd "$scratch" && ./hold_settings_test)
+printf 'Hold settings validation, persistence and reset passed.\n'
+
 cat > "$scratch/listener" <<'WORKER'
 #!/bin/sh
 if [ ! -f attempts ]; then touch attempts; exit 42; fi

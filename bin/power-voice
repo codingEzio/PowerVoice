@@ -4,12 +4,15 @@ set -eu
 
 usage() {
     cat <<'HELP'
-Usage: power-voice --serial SERIAL COMMAND [VALUE]
+Usage: power-voice --serial SERIAL COMMAND [ARGS]
 
   install             Build, install and arm PowerVoice
   start               Arm the installed listener and its supervisor
   stop                Disarm and restore the original OEM key setting
   status              Print current device status as one JSON object
+  hold                Show the saved hold window in milliseconds
+  hold MIN_MS MAX_MS  Save a new window, effective on the next press
+  hold reset          Restore the default window (500–2500 ms)
   receiver COMPONENT  Publish local status to a compatible Android receiver
   receiver off        Disable status broadcasts
   watch [SECONDS]     Rearm an enabled installation when ADB is reachable
@@ -30,6 +33,18 @@ case "$operation" in
     install|start|stop|status) [ "$#" -eq 0 ] || { usage >&2; exit 2; } ;;
     receiver) [ "$#" -eq 1 ] || { usage >&2; exit 2; } ;;
     watch) [ "$#" -le 1 ] || { usage >&2; exit 2; } ;;
+    hold)
+        case "$#" in
+            0) ;;
+            1) [ "$1" = reset ] || { usage >&2; exit 2; } ;;
+            2)
+                for milliseconds do
+                    case "$milliseconds" in ''|*[!0-9]*) usage >&2; exit 2 ;; esac
+                done
+                ;;
+            *) usage >&2; exit 2 ;;
+        esac
+        ;;
     *) usage >&2; exit 2 ;;
 esac
 
@@ -54,7 +69,7 @@ require_supported_phone() {
 }
 
 control() {
-    call="sh $destination/control.sh $1 $destination ${2-}"
+    call="sh $destination/control.sh $1 $destination ${2-} ${3-}"
     if [ "$1" = status ]; then
         call="if [ -f $destination/control.sh ]; then $call; else printf '%s\n' '{\"state\":\"not_installed\"}'; fi"
     fi
@@ -72,7 +87,8 @@ build_and_install() {
     scratch=$(mktemp -d "${TMPDIR:-/tmp}/powervoice.XXXXXX")
     trap 'rm -f "$scratch/listener"; rmdir "$scratch"' EXIT
     "$1" -std=c17 -O2 -Wall -Wextra -Werror \
-        "$root/native/listener.c" "$root/native/gesture.c" -o "$scratch/listener"
+        "$root/native/listener.c" "$root/native/gesture.c" \
+        "$root/native/hold_settings.c" -o "$scratch/listener"
 
     update=update-$$
     phone shell "umask 077; mkdir -p $destination/$update"
@@ -118,6 +134,7 @@ if [ "$operation" = watch ]; then watch_device "${1-}"; exit; fi
 require_supported_phone
 case "$operation" in
     install) build_and_install ;;
+    hold) control hold "$@" ;;
     receiver)
         case "$1" in
             off) control receiver ;;

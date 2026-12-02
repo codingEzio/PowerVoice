@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <glob.h>
+#include <inttypes.h>
 #include <linux/input.h>
 #include <poll.h>
 #include <stdbool.h>
@@ -15,6 +16,7 @@
 #include <unistd.h>
 
 #include "gesture.h"
+#include "hold_settings.h"
 
 static const int key_codes[KEY_COUNT] = { KEY_VOLUMEDOWN, KEY_VOLUMEUP, KEY_POWER };
 static const char *const device_names[KEY_COUNT] = { "gpio-keys", "pmic_resin", "pmic_pwrkey" };
@@ -66,13 +68,47 @@ static void launch_chatgpt_voice(void)
     }
 }
 
-int main(void)
+static int hold_command(int count, char **arguments)
 {
+    struct hold_window window;
+    if (count == 0) {
+        if (!read_hold_window(&window)) {
+            fprintf(stderr, "Cannot read the saved hold window. Run hold reset.\n");
+            return EXIT_FAILURE;
+        }
+    } else {
+        if (count == 1 && strcmp(arguments[0], "reset") == 0) {
+            window = default_hold_window;
+        } else if (count != 2 || !parse_hold_window(arguments[0], arguments[1], &window)) {
+            fprintf(stderr, "Use positive whole milliseconds with MIN_MS <= MAX_MS.\n");
+            return 2;
+        }
+        if (!save_hold_window(window)) {
+            fprintf(stderr, "Could not save the hold window.\n");
+            return EXIT_FAILURE;
+        }
+    }
+    printf("{\"minHoldMs\":%" PRIu32 ",\"maxHoldMs\":%" PRIu32 "}\n",
+           window.min_ms, window.max_ms);
+    return EXIT_SUCCESS;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc > 1 && strcmp(argv[1], "--hold") == 0) return hold_command(argc - 2, argv + 2);
+    if (argc != 1) return 2;
+
+    struct hold_window window;
+    if (!read_hold_window(&window)) {
+        fprintf(stderr, "Cannot read the saved hold window. Run hold reset.\n");
+        return EXIT_FAILURE;
+    }
     struct pollfd inputs[KEY_COUNT];
     for (int key = 0; key < KEY_COUNT; ++key) inputs[key] = (struct pollfd){ .fd = -1, .events = POLLIN };
     if (open_inputs(inputs) != 0) return EXIT_FAILURE;
 
     struct gesture gesture = {0};
+    bool valid_window = true;
     FILE *ready = fopen("listener_ready", "w");
     if (ready == NULL || fclose(ready) != 0) return EXIT_FAILURE;
     for (;;) {
@@ -91,8 +127,16 @@ int main(void)
             struct input_event event;
             while (read(inputs[key].fd, &event, sizeof event) == sizeof event) {
                 if (event.type == EV_KEY && event.code == key_codes[key] && (event.value == 0 || event.value == 1)) {
-                    const double timestamp = event.input_event_sec + event.input_event_usec / 1000000.0;
-                    activate |= update_gesture(&gesture, key, event.value == 1, timestamp);
+                    const bool down = event.value == 1;
+                    if (key == POWER && down && !gesture.down[POWER]) {
+                        valid_window = read_hold_window(&window);
+                        if (!valid_window) fprintf(stderr, "Cannot read the saved hold window.\n");
+                    }
+                    const uint64_t time_us = UINT64_C(1000000) * (uint64_t)event.input_event_sec +
+                                             (uint64_t)event.input_event_usec;
+                    if (update_gesture(&gesture, key, down, time_us, window) && valid_window) {
+                        activate = true;
+                    }
                 } else if (event.type == EV_SYN && event.code == SYN_DROPPED) {
                     fprintf(stderr, "Lost synchronized input from %s\n", device_names[key]);
                     return EXIT_FAILURE;
