@@ -1,0 +1,119 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+set -eu
+
+usage() {
+    cat <<'HELP'
+Usage: power-voice --serial SERIAL COMMAND [VALUE]
+
+  install             Build, install and arm PowerVoice
+  start               Arm the installed listener and its supervisor
+  stop                Disarm and restore the original OEM key setting
+  status              Print current device status as one JSON object
+  receiver COMPONENT  Publish local status to a compatible Android receiver
+  receiver off        Disable status broadcasts
+  watch [SECONDS]     Rearm an enabled installation when ADB is reachable
+                      Default interval: 30 seconds. Stop with Ctrl-C.
+
+Set ANDROID_SDK_ROOT or ANDROID_HOME to the Android SDK directory.
+Set ANDROID_NDK_HOME to the NDK directory to override the bundled build default.
+HELP
+}
+
+if [ "$#" -eq 1 ] && [ "$1" = --help ]; then usage; exit 0; fi
+if [ "$#" -lt 3 ] || [ "$1" != --serial ]; then usage >&2; exit 2; fi
+serial=$2
+operation=$3
+shift 3
+
+case "$operation" in
+    install|start|stop|status) [ "$#" -eq 0 ] || { usage >&2; exit 2; } ;;
+    receiver) [ "$#" -eq 1 ] || { usage >&2; exit 2; } ;;
+    watch) [ "$#" -le 1 ] || { usage >&2; exit 2; } ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+sdk=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}
+if [ -z "$sdk" ]; then
+    case "$(uname -s)" in
+        Darwin) sdk=$HOME/Library/Android/sdk ;;
+        *) sdk=$HOME/Android/Sdk ;;
+    esac
+fi
+adb=$sdk/platform-tools/adb
+if [ ! -x "$adb" ]; then printf 'Android platform-tools not found.\n' >&2; exit 1; fi
+destination=/data/local/tmp/power-voice
+phone() { "$adb" -s "$serial" "$@"; }
+
+require_supported_phone() {
+    model=$(phone shell getprop ro.product.model)
+    if [ "$model" != PKG110 ]; then
+        printf 'Expected OnePlus Ace 5 (PKG110).\n' >&2
+        return 1
+    fi
+}
+
+control() {
+    phone shell "sh $destination/control.sh $1 $destination ${2-}"
+}
+
+build_and_install() {
+    ndk=${ANDROID_NDK_HOME:-$sdk/ndk/29.0.14206865}
+    set -- "$ndk"/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android28-clang
+    if [ "$#" -ne 1 ] || [ ! -x "$1" ]; then
+        printf 'Android NDK compiler not found. Set ANDROID_NDK_HOME.\n' >&2
+        exit 1
+    fi
+    root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+    scratch=$(mktemp -d "${TMPDIR:-/tmp}/powervoice.XXXXXX")
+    trap 'rm -f "$scratch/listener"; rmdir "$scratch"' EXIT
+    "$1" -std=c17 -O2 -Wall -Wextra -Werror \
+        "$root/native/listener.c" "$root/native/gesture.c" -o "$scratch/listener"
+
+    update=update-$$
+    phone shell "umask 077; mkdir -p $destination/$update"
+    phone push "$scratch/listener" "$root/device/guard.sh" "$root/device/control.sh" \
+        "$destination/$update/" >&2
+    phone shell "sh $destination/$update/control.sh install $destination $update"
+}
+
+watch_device() {
+    interval=${1:-30}
+    case "$interval" in ''|*[!0-9]*) usage >&2; exit 2 ;; esac
+    if [ "$interval" -lt 2 ] || [ "$interval" -gt 3600 ]; then
+        printf 'Watch interval must be between 2 and 3600 seconds.\n' >&2
+        exit 2
+    fi
+    last=
+    while :; do
+        if [ "$(phone get-state 2>/dev/null || true)" = device ]; then
+            if ! require_supported_phone; then exit 1; fi
+            current=$(control status 2>/dev/null || true)
+            case "$current" in
+                *'"state":"stopped","desired":"enabled"'*)
+                    current=$(control start || true)
+                    ;;
+                '') current='{"state":"not_installed"}' ;;
+            esac
+        else
+            current='{"state":"device_unavailable"}'
+        fi
+        if [ "$current" != "$last" ]; then printf '%s\n' "$current"; last=$current; fi
+        sleep "$interval"
+    done
+}
+
+if [ "$operation" = watch ]; then watch_device "${1-}"; exit; fi
+require_supported_phone
+case "$operation" in
+    install) build_and_install ;;
+    receiver)
+        case "$1" in
+            off) control receiver ;;
+            *[!a-zA-Z0-9_./]*) printf 'Invalid Android component.\n' >&2; exit 2 ;;
+            *.*/*.*) control receiver "$1" ;;
+            *) printf 'Use the form package/.Receiver or off.\n' >&2; exit 2 ;;
+        esac
+        ;;
+    *) control "$operation" ;;
+esac
