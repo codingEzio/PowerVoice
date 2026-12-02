@@ -91,7 +91,7 @@ watch_device() {
             current=$(control status 2>/dev/null || true)
             case "$current" in
                 *'"state":"stopped","desired":"enabled"'*)
-                    current=$(control start || true)
+                    current=$(control rearm || true)
                     ;;
                 '') current='{"state":"not_installed"}' ;;
             esac

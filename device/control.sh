@@ -121,6 +121,11 @@ case "$operation" in
         start_guard
         touch enabled
         ;;
+    rearm)
+        previous=stopped
+        if [ -s state ]; then read -r previous < state; fi
+        if [ -f enabled ] && [ "$previous" != failed ]; then start_guard; fi
+        ;;
     stop)
         rm -f enabled
         stop_guard
