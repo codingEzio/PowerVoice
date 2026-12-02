@@ -54,7 +54,11 @@ require_supported_phone() {
 }
 
 control() {
-    phone shell "sh $destination/control.sh $1 $destination ${2-}"
+    call="sh $destination/control.sh $1 $destination ${2-}"
+    if [ "$1" = status ]; then
+        call="if [ -f $destination/control.sh ]; then $call; else printf '%s\n' '{\"state\":\"not_installed\"}'; fi"
+    fi
+    phone shell "$call"
 }
 
 build_and_install() {
@@ -88,12 +92,11 @@ watch_device() {
     while :; do
         if [ "$(phone get-state 2>/dev/null || true)" = device ]; then
             if ! require_supported_phone; then exit 1; fi
-            current=$(control status 2>/dev/null || true)
+            current=$(watch_report status)
             case "$current" in
                 *'"state":"stopped","desired":"enabled"'*)
-                    current=$(control rearm || true)
+                    current=$(watch_report rearm)
                     ;;
-                '') current='{"state":"not_installed"}' ;;
             esac
         else
             current='{"state":"device_unavailable"}'
@@ -101,6 +104,14 @@ watch_device() {
         if [ "$current" != "$last" ]; then printf '%s\n' "$current"; last=$current; fi
         sleep "$interval"
     done
+}
+
+watch_report() {
+    if reply=$(control "$1" 2>/dev/null); then
+        printf '%s\n' "$reply"
+    else
+        printf '{"state":"status_unavailable"}\n'
+    fi
 }
 
 if [ "$operation" = watch ]; then watch_device "${1-}"; exit; fi
