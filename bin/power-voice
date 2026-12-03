@@ -5,9 +5,11 @@ set -eu
 usage() {
     cat <<'HELP'
 Usage: power-voice --serial SERIAL COMMAND [ARGS]
+       power-voice agent COMMAND [ARGS]     Manage the optional macOS LaunchAgent
 
   install             Build, install and arm PowerVoice
   start               Arm the installed listener and its supervisor
+  rearm               Recover only an enabled installation
   stop                Disarm and restore the original OEM key setting
   status              Print current device status as one JSON object
   hold                Show the saved hold window in milliseconds
@@ -24,13 +26,18 @@ HELP
 }
 
 if [ "$#" -eq 1 ] && [ "$1" = --help ]; then usage; exit 0; fi
+if [ "$#" -ge 1 ] && [ "$1" = agent ]; then
+    shift
+    root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+    exec python3 "$root/host/launch_agent.py" "$@"
+fi
 if [ "$#" -lt 3 ] || [ "$1" != --serial ]; then usage >&2; exit 2; fi
 serial=$2
 operation=$3
 shift 3
 
 case "$operation" in
-    install|start|stop|status) [ "$#" -eq 0 ] || { usage >&2; exit 2; } ;;
+    install|start|stop|status|rearm) [ "$#" -eq 0 ] || { usage >&2; exit 2; } ;;
     receiver) [ "$#" -eq 1 ] || { usage >&2; exit 2; } ;;
     watch) [ "$#" -le 1 ] || { usage >&2; exit 2; } ;;
     hold)

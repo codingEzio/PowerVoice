@@ -30,4 +30,24 @@ PowerVoice 用实体电源键打开 ChatGPT 语音。使用默认设置时，解
 手机重启或系统关闭守护进程后，可用 `start` 恢复。授权的 ADB 会话可用时，
 电脑端 `watch` 也能自动恢复已启用的服务。
 
+### macOS 定时恢复
+
+需要 Python 3.9 或更新版本。给已安装 PowerVoice 的手机启用 LaunchAgent 后，Mac
+会在登录时和本地时间每天 **00:00、12:00** 检查一次。睡眠期间错过的检查会在唤醒时合并补跑。
+恢复需要当时有已授权的 ADB 连接。
+
+```sh
+./bin/power-voice agent install --serial DEVICE_SERIAL
+./bin/power-voice agent status
+./bin/power-voice agent status --live
+./bin/power-voice agent check
+./bin/power-voice agent remove
+```
+
+`status` 输出 JSON，包括任务是否已加载、是否正在检查。定时和手动检查结果分别记录在
+`lastCheck` 和 `lastManualCheck`。
+定时任务平时处于空闲状态。加 `--live` 可读手机当前状态 `phoneNow`，用 `check` 可立即检查并等待结果。
+主动 `stop` 后会保持停用。任务独立运行。再次执行 `agent install` 更新已安装的脚本，
+`agent remove` 移除调度。
+
 [监测接口](docs/monitoring.md) · [GPL-3.0-only](LICENSE)
