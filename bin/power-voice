@@ -5,11 +5,13 @@ set -eu
 usage() {
     cat <<'HELP'
 Usage: power-voice --serial SERIAL COMMAND [ARGS]
+       power-voice reinstall [SERIAL]    Install the built APK on the USB Ace 5
        power-voice build OUTPUT           Build the ARM64 listener locally
        power-voice agent COMMAND [ARGS]     Manage the optional macOS LaunchAgent
 
   install             Build, install and arm PowerVoice
   install --keep-state Build and install with the previous enable setting
+  reinstall           Install the built APK, sync bundled files and reconnect
   start               Arm the installed listener and its supervisor
   rearm               Recover only an enabled installation
   stop                Disarm and restore the original OEM key setting
@@ -66,16 +68,22 @@ if [ "$#" -ge 1 ] && [ "$1" = agent ]; then
     exec python3 "$root/host/launch_agent.py" "$@"
 fi
 if [ "$#" -eq 2 ] && [ "$1" = build ]; then build_listener "$2"; exit; fi
-if [ "$#" -lt 3 ] || [ "$1" != --serial ]; then usage >&2; exit 2; fi
-serial=$2
-operation=$3
-shift 3
+if [ "${1-}" = reinstall ] && [ "$#" -le 2 ]; then
+    operation=reinstall
+    serial=${2-}
+    shift "$#"
+else
+    if [ "$#" -lt 3 ] || [ "$1" != --serial ]; then usage >&2; exit 2; fi
+    serial=$2
+    operation=$3
+    shift 3
+fi
 
 case "$operation" in
     install)
         case "$#:${1-}" in 0:|1:--keep-state) ;; *) usage >&2; exit 2 ;; esac
         ;;
-    start|stop|status|snapshot|rearm|preview|app-connect|app-disconnect)
+    reinstall|start|stop|status|snapshot|rearm|preview|app-connect|app-disconnect)
         [ "$#" -eq 0 ] || { usage >&2; exit 2; }
         ;;
     action)
@@ -109,6 +117,12 @@ esac
 
 adb=$sdk/platform-tools/adb
 if [ ! -x "$adb" ]; then printf 'Android platform-tools not found.\n' >&2; exit 1; fi
+if [ "$operation" = reinstall ] && [ -z "$serial" ]; then
+    if ! serial=$("$adb" -d get-serialno) || [ -z "$serial" ] || [ "$serial" = unknown ]; then
+        printf 'Connect one authorized USB device or pass its ADB serial.\n' >&2
+        exit 1
+    fi
+fi
 destination=/data/local/tmp/power-voice
 phone() { "$adb" -s "$serial" "$@"; }
 
@@ -137,16 +151,81 @@ control() {
     phone shell "$call"
 }
 
+install_service() {
+    service_scripts=$2
+    update=update-$$
+    phone shell "umask 077; mkdir -p $destination/$update"
+    phone push "$1" "$service_scripts/guard.sh" "$service_scripts/control.sh" "$service_scripts/action.sh" \
+        "$destination/$update/" >&2
+    phone shell "sh $destination/$update/control.sh install $destination $update${3:+ keep-state}"
+}
+
 build_and_install() {
     scratch=$(mktemp -d "${TMPDIR:-/tmp}/powervoice.XXXXXX")
     trap 'rm -f "$scratch/listener"; rmdir "$scratch"' EXIT
     build_listener "$scratch/listener"
+    install_service "$scratch/listener" "$root/device" "${1-}"
+}
 
-    update=update-$$
-    phone shell "umask 077; mkdir -p $destination/$update"
-    phone push "$scratch/listener" "$root/device/guard.sh" "$root/device/control.sh" "$root/device/action.sh" \
-        "$destination/$update/" >&2
-    phone shell "sh $destination/$update/control.sh install $destination $update${1:+ keep-state}"
+checksum() {
+    if command -v shasum >/dev/null 2>&1; then
+        checksum_output=$(shasum -a 256 < "$1") || return 1
+    else
+        checksum_output=$(sha256sum < "$1") || return 1
+    fi
+    printf '%s\n' "${checksum_output%% *}"
+}
+
+reinstall_app() {
+    built_apk=$root/android/app/build/outputs/apk/debug/app-debug.apk
+    build_tools=$sdk/build-tools/35.0.0
+    if [ ! -f "$built_apk" ]; then printf 'Build the APK with just build or just redeploy.\n' >&2; return 1; fi
+    scratch=$(mktemp -d "${TMPDIR:-/tmp}/powervoice-apk.XXXXXX")
+    trap 'for file in "$scratch"/*; do if [ -f "$file" ]; then unlink "$file"; fi; done; rmdir "$scratch"' EXIT
+    apk=$scratch/app-debug.apk
+    cp "$built_apk" "$apk"
+    "$build_tools/apksigner" verify "$apk"
+    apk_details=$("$build_tools/aapt2" dump badging "$apk")
+    case "$apk_details" in
+        "package: name='org.powervoice.android' "*) ;;
+        *) printf 'Expected an APK for org.powervoice.android.\n' >&2; return 1 ;;
+    esac
+
+    service_files='listener guard.sh control.sh action.sh'
+    expected_service=$(for name in $service_files; do
+        unzip -p "$apk" "assets/device/$name" > "$scratch/$name" || exit 1
+        test -s "$scratch/$name" || exit 1
+        sum=$(checksum "$scratch/$name") || exit 1
+        printf '%s  %s\n' "$sum" "$name"
+    done)
+    apk_hash=$(checksum "$apk")
+    phone install --no-streaming -r "$apk" >&2
+    installed=$(phone shell pm path org.powervoice.android | sed -n 's/^package:\(\/data\/app\/.*\/base\.apk\)$/\1/p')
+    case "$installed" in
+        ''|*[!A-Za-z0-9_./=+~-]*) printf 'Could not resolve the installed APK.\n' >&2; return 1 ;;
+    esac
+    installed_hash=$(phone shell "sha256sum '$installed'")
+    if [ "${installed_hash%% *}" != "$apk_hash" ]; then
+        printf 'Installed APK checksum differs from the built APK.\n' >&2
+        return 1
+    fi
+
+    service=$(phone shell "cd $destination && sha256sum $service_files" 2>/dev/null) || service=
+    if [ "$service" != "$expected_service" ]; then
+        install_service "$scratch/listener" "$scratch" --keep-state >&2
+        service=$(phone shell "cd $destination && sha256sum $service_files")
+        if [ "$service" != "$expected_service" ]; then
+            printf 'Installed service files differ from the APK bundle.\n' >&2
+            return 1
+        fi
+    fi
+    bridge_status=$(app_bridge connect)
+    if [ "$bridge_status" != '{"appBridge":"running"}' ]; then
+        printf 'Could not reconnect the PowerVoice app bridge.\n' >&2
+        return 1
+    fi
+    printf '%s\n' "$bridge_status" >&2
+    control snapshot
 }
 
 app_bridge() {
@@ -202,6 +281,7 @@ if [ "$operation" = watch ]; then watch_device "${1-}"; exit; fi
 require_supported_phone
 case "$operation" in
     install) build_and_install "$@" ;;
+    reinstall) reinstall_app ;;
     app-connect) app_bridge connect ;;
     app-disconnect) app_bridge disconnect ;;
     hold|action|feedback) control "$operation" "$@" ;;
