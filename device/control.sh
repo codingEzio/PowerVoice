@@ -53,6 +53,10 @@ status() {
         "$result" "$desired" "$guard" "$listener" "$action"
 }
 
+edge_feedback_state() {
+    if [ -f edge_feedback ]; then printf 'true'; else printf 'false'; fi
+}
+
 stop_guard() {
     if guard_is_running; then
         kill "$pid"
@@ -79,7 +83,7 @@ restore_key() {
 }
 
 start_guard() {
-    [ -x listener ] && [ -f guard.sh ] || { printf 'Run install first.\n' >&2; return 1; }
+    [ -x listener ] && [ -f guard.sh ] && [ -f action.sh ] || { printf 'Run install first.\n' >&2; return 1; }
     if guard_is_running; then return 0; fi
     stop_guard
     if [ ! -s original_key ]; then
@@ -110,12 +114,25 @@ start_guard() {
 
 case "$operation" in
     install)
-        stop_guard
+        case "$#:${4-}" in
+            3:|4:keep-state) ;;
+            *) printf 'Invalid install mode.\n' >&2; exit 2 ;;
+        esac
+        arm=true
+        if [ "${4-}" = keep-state ] && [ ! -f enabled ]; then arm=false; fi
+        for artifact in listener guard.sh control.sh action.sh; do
+            if [ ! -f "$3/$artifact" ]; then printf 'Incomplete PowerVoice update.\n' >&2; exit 1; fi
+        done
         chmod 700 "$3/listener"
-        mv -f "$3/listener" "$3/guard.sh" "$3/control.sh" .
-        rmdir "$3"
-        start_guard
-        touch enabled
+        stop_guard
+        if ! mv -f "$3/listener" "$3/guard.sh" "$3/control.sh" "$3/action.sh" . || ! rmdir "$3"; then
+            restore_key
+            exit 1
+        fi
+        if [ "$arm" = true ]; then
+            start_guard
+            touch enabled
+        fi
         ;;
     start)
         start_guard
@@ -132,9 +149,36 @@ case "$operation" in
         restore_key
         ;;
     status) ;;
+    snapshot)
+        service_status=$(status)
+        saved_action=$(sh ./action.sh configure)
+        saved_hold=$(./listener --hold)
+        printf '{"installed":true,"serviceVersion":4,"status":%s,"selection":%s,"hold":%s,"edgeFeedback":%s}\n' \
+            "$service_status" "$saved_action" "$saved_hold" "$(edge_feedback_state)"
+        exit
+        ;;
     hold)
         shift 2
         ./listener --hold "$@"
+        exit
+        ;;
+    action)
+        shift 2
+        sh ./action.sh configure "$@"
+        exit
+        ;;
+    feedback)
+        case "$#:${3-}" in
+            2:) ;;
+            3:on) touch edge_feedback ;;
+            3:off) rm -f edge_feedback ;;
+            *) printf 'Use feedback, feedback on, or feedback off.\n' >&2; exit 2 ;;
+        esac
+        printf '{"edgeFeedback":%s}\n' "$(edge_feedback_state)"
+        exit
+        ;;
+    preview)
+        sh ./action.sh preview
         exit
         ;;
     receiver)

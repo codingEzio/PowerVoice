@@ -15,3 +15,9 @@ freshness after a boot change. A killed supervisor may stop sending reports.
 
 The message describes listener liveness. Test ChatGPT Voice separately to verify
 mic access, the audio route and a response from the service.
+
+Use `power-voice --serial DEVICE_SERIAL action` to read the selected action.
+For a physical-key test, compare `status.lastAction` with the phone's visible
+result. `preview` runs the same dispatcher but does not update `lastAction`.
+A `dispatched` receipt means Android accepted the launch request. It does not
+prove the destination rendered or that a voice service replied.

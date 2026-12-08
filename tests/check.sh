@@ -14,7 +14,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for script in "$root/bin/power-voice" "$root/device/control.sh" "$root/device/guard.sh"; do
+for script in "$root/bin/power-voice" "$root/device/"*.sh; do
     sh -n "$script"
 done
 ${CC:-cc} -std=c17 -Wall -Wextra -Werror -I"$root/native" \
@@ -27,6 +27,8 @@ ${CC:-cc} -std=c17 -Wall -Wextra -Werror -I"$root/native" \
     "$root/tests/hold_settings_test.c" -o "$scratch/hold_settings_test"
 (cd "$scratch" && ./hold_settings_test)
 printf 'Hold settings validation, persistence and reset passed.\n'
+
+sh "$root/tests/action_test.sh" "$root" "$scratch"
 
 cat > "$scratch/listener" <<'WORKER'
 #!/bin/sh

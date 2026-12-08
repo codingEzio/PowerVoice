@@ -8,7 +8,7 @@ int main(void)
 {
     struct hold_window window;
     assert(read_hold_window(&window));
-    assert(window.min_ms == 500 && window.max_ms == 2500);
+    assert(window.min_ms == 350 && window.max_ms == 2500);
 
     assert(parse_hold_window("700", "1200", &window));
     assert(save_hold_window(window));
@@ -26,6 +26,6 @@ int main(void)
     assert(!read_hold_window(&window));
     assert(save_hold_window(default_hold_window));
     assert(read_hold_window(&window));
-    assert(window.min_ms == 500 && window.max_ms == 2500);
+    assert(window.min_ms == 350 && window.max_ms == 2500);
     return 0;
 }

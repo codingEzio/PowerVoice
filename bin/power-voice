@@ -5,16 +5,29 @@ set -eu
 usage() {
     cat <<'HELP'
 Usage: power-voice --serial SERIAL COMMAND [ARGS]
+       power-voice build OUTPUT           Build the ARM64 listener locally
        power-voice agent COMMAND [ARGS]     Manage the optional macOS LaunchAgent
 
   install             Build, install and arm PowerVoice
+  install --keep-state Build and install with the previous enable setting
   start               Arm the installed listener and its supervisor
   rearm               Recover only an enabled installation
   stop                Disarm and restore the original OEM key setting
   status              Print current device status as one JSON object
+  snapshot            Print device status, selected action and hold window
+  app-connect         Connect the installed Android app to its local control service
+  app-disconnect      Stop app control. Leave the physical shortcut in its current state
   hold                Show the saved hold window in milliseconds
   hold MIN_MS MAX_MS  Save a new window, effective on the next press
-  hold reset          Restore the default window (500–2500 ms)
+  hold reset          Restore the default window (350–2500 ms)
+  action                    Show the saved action (default: chatgpt)
+  action chatgpt             Open ChatGPT Voice
+  action system-assistant    Open the ColorOS voice assistant
+  action app PACKAGE         Open an app's launcher activity
+  action activity COMPONENT Open an exported activity (package/.Activity)
+  action wifi-settings       Open the Android Wi-Fi panel
+  preview                   Run the selected action now on an unlocked phone
+  feedback [on|off]         Show or change the optional Android edge effect
   receiver COMPONENT  Publish local status to a compatible Android receiver
   receiver off        Disable status broadcasts
   watch [SECONDS]     Rearm an enabled installation when ADB is reachable
@@ -25,19 +38,58 @@ Set ANDROID_NDK_HOME to the NDK directory to override the bundled build default.
 HELP
 }
 
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+sdk=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}
+if [ -z "$sdk" ]; then
+    case "$(uname -s)" in
+        Darwin) sdk=$HOME/Library/Android/sdk ;;
+        *) sdk=$HOME/Android/Sdk ;;
+    esac
+fi
+
+build_listener() {
+    output=$1
+    ndk=${ANDROID_NDK_HOME:-$sdk/ndk/29.0.14206865}
+    set -- "$ndk"/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android28-clang
+    if [ "$#" -ne 1 ] || [ ! -x "$1" ]; then
+        printf 'Android NDK compiler not found. Set ANDROID_NDK_HOME.\n' >&2
+        exit 1
+    fi
+    "$1" -std=c17 -O2 -Wall -Wextra -Werror \
+        "$root/native/listener.c" "$root/native/gesture.c" \
+        "$root/native/hold_settings.c" -o "$output"
+}
+
 if [ "$#" -eq 1 ] && [ "$1" = --help ]; then usage; exit 0; fi
 if [ "$#" -ge 1 ] && [ "$1" = agent ]; then
     shift
-    root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
     exec python3 "$root/host/launch_agent.py" "$@"
 fi
+if [ "$#" -eq 2 ] && [ "$1" = build ]; then build_listener "$2"; exit; fi
 if [ "$#" -lt 3 ] || [ "$1" != --serial ]; then usage >&2; exit 2; fi
 serial=$2
 operation=$3
 shift 3
 
 case "$operation" in
-    install|start|stop|status|rearm) [ "$#" -eq 0 ] || { usage >&2; exit 2; } ;;
+    install)
+        case "$#:${1-}" in 0:|1:--keep-state) ;; *) usage >&2; exit 2 ;; esac
+        ;;
+    start|stop|status|snapshot|rearm|preview|app-connect|app-disconnect)
+        [ "$#" -eq 0 ] || { usage >&2; exit 2; }
+        ;;
+    action)
+        case "$#:${1-}" in
+            0:|1:chatgpt|1:system-assistant|1:wifi-settings) ;;
+            2:app|2:activity)
+                case "$2" in ''|*[!a-zA-Z0-9_./\$]*) usage >&2; exit 2 ;; esac
+                ;;
+            *) usage >&2; exit 2 ;;
+        esac
+        ;;
+    feedback)
+        case "$#:${1-}" in 0:|1:on|1:off) ;; *) usage >&2; exit 2 ;; esac
+        ;;
     receiver) [ "$#" -eq 1 ] || { usage >&2; exit 2; } ;;
     watch) [ "$#" -le 1 ] || { usage >&2; exit 2; } ;;
     hold)
@@ -55,13 +107,6 @@ case "$operation" in
     *) usage >&2; exit 2 ;;
 esac
 
-sdk=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}
-if [ -z "$sdk" ]; then
-    case "$(uname -s)" in
-        Darwin) sdk=$HOME/Library/Android/sdk ;;
-        *) sdk=$HOME/Android/Sdk ;;
-    esac
-fi
 adb=$sdk/platform-tools/adb
 if [ ! -x "$adb" ]; then printf 'Android platform-tools not found.\n' >&2; exit 1; fi
 destination=/data/local/tmp/power-voice
@@ -76,32 +121,43 @@ require_supported_phone() {
 }
 
 control() {
-    call="sh $destination/control.sh $1 $destination ${2-} ${3-}"
-    if [ "$1" = status ]; then
-        call="if [ -f $destination/control.sh ]; then $call; else printf '%s\n' '{\"state\":\"not_installed\"}'; fi"
+    command=$1
+    shift
+    call="sh $destination/control.sh $command $destination"
+    # Commands validate their arguments before forwarding them to Android's shell.
+    for argument do call="$call '$argument'"; done
+    case "$command" in
+        status) missing='{"state":"not_installed"}' ;;
+        snapshot) missing='{"installed":false}' ;;
+        *) missing= ;;
+    esac
+    if [ -n "$missing" ]; then
+        call="if [ -f $destination/control.sh ]; then $call; else printf '%s\n' '$missing'; fi"
     fi
     phone shell "$call"
 }
 
 build_and_install() {
-    ndk=${ANDROID_NDK_HOME:-$sdk/ndk/29.0.14206865}
-    set -- "$ndk"/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android28-clang
-    if [ "$#" -ne 1 ] || [ ! -x "$1" ]; then
-        printf 'Android NDK compiler not found. Set ANDROID_NDK_HOME.\n' >&2
-        exit 1
-    fi
-    root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
     scratch=$(mktemp -d "${TMPDIR:-/tmp}/powervoice.XXXXXX")
     trap 'rm -f "$scratch/listener"; rmdir "$scratch"' EXIT
-    "$1" -std=c17 -O2 -Wall -Wextra -Werror \
-        "$root/native/listener.c" "$root/native/gesture.c" \
-        "$root/native/hold_settings.c" -o "$scratch/listener"
+    build_listener "$scratch/listener"
 
     update=update-$$
     phone shell "umask 077; mkdir -p $destination/$update"
-    phone push "$scratch/listener" "$root/device/guard.sh" "$root/device/control.sh" \
+    phone push "$scratch/listener" "$root/device/guard.sh" "$root/device/control.sh" "$root/device/action.sh" \
         "$destination/$update/" >&2
-    phone shell "sh $destination/$update/control.sh install $destination $update"
+    phone shell "sh $destination/$update/control.sh install $destination $update${1:+ keep-state}"
+}
+
+app_bridge() {
+    bridge=/data/local/tmp/power-voice-app
+    if [ "$1" = connect ]; then
+        upload=bridge-$$
+        phone shell "umask 077; mkdir -p $bridge"
+        phone push "$root/device/bridge.sh" "$bridge/$upload" >&2
+        phone shell "mv -f $bridge/$upload $bridge/bridge.sh"
+    fi
+    phone shell "if [ -f $bridge/bridge.sh ]; then timeout 15 sh $bridge/bridge.sh $1 $bridge; else printf '%s\n' '{\"appBridge\":\"stopped\"}'; fi"
 }
 
 watch_device() {
@@ -140,8 +196,10 @@ watch_report() {
 if [ "$operation" = watch ]; then watch_device "${1-}"; exit; fi
 require_supported_phone
 case "$operation" in
-    install) build_and_install ;;
-    hold) control hold "$@" ;;
+    install) build_and_install "$@" ;;
+    app-connect) app_bridge connect ;;
+    app-disconnect) app_bridge disconnect ;;
+    hold|action|feedback) control "$operation" "$@" ;;
     receiver)
         case "$1" in
             off) control receiver ;;
