@@ -1,0 +1,97 @@
+2026-12-08 · PowerVoice 0.1.1 · OnePlus Ace 5 (PKG110)
+An unlocked physical hold reached the listener and reported skipped_or_failed.
+The listener log reported "/system/bin/printf: Argument list too long" before
+the launch check. ColorOS returned a diagnostic dump larger than Android's
+single-argument limit. A normal lock and unlock worked.
+Version 0.1.2 streams the dump and retains only the wake and keyguard lines.
+It rejects a partial or timed-out dump. Recheck with sh tests/check.sh (large,
+locked, asleep, partial and timed-out dumps), then hold and release Power on
+the unlocked phone with the updated listener. The revised default starts at
+350 ms. On the Ace 5, the 0.1.2 listener was upgraded through the app,
+reported serviceVersion 1, and opened the Wi-Fi settings in preview.
+Physical retest passed on the Ace 5. The owner confirmed that Power opened
+Wi-Fi settings. The listener's result changed from none to dispatched and
+Android reported the Wi-Fi activity. The hold duration was not measured.
+
+2026-12-08 · USB bridge restart after the 0.1.2 APK update
+The previous bridge PID had exited. The authorized app-connect shell stalled
+in the /proc cmdline check (tr/head children under the connect shell). The
+test released the phone after ending that connect and restoring its shortcut
+selection. The host launcher now stages the bridge script atomically and
+bounds the operation. The device script uses the name and recorded PID and
+bounds package lookup and provider calls. Recheck with sh tests/check.sh
+(stale bridge PID) and app-connect twice after a local APK update. Verified
+on the Ace 5 on 2026-12-08. Two consecutive app-connect calls returned
+running with the same bridge PID. The app then upgraded and started the
+listener successfully.
+
+2026-12-08 · Visible delay after the owner released Power
+The owner reported that Wi-Fi settings opened slowly. Before dispatch, two
+diagnostic calls took 120–131 ms (power) and 56–67 ms (window policy). The
+ColorOS policy dump already contained keyguard and interactive state, so
+0.1.3 uses that dump alone there. The separate power check remains for policy
+dumps that omit interactivity. Recheck with sh tests/check.sh and an unlocked
+Wi-Fi preview. The warning and fallback cases run in the host fixture.
+Ace 5 / 0.1.3: the owner held Power for 1,045 ms. Android accepted the Wi-Fi
+launch 154 ms after release. The overlay reached HAS_DRAWN at 395 ms after
+release and was removed 139 ms later with the phone's 0.5× animator scale.
+The timings use monotonic power events and Android logs. Activity launch
+acceptance does not measure when the Settings screen is fully drawn.
+
+2026-12-08 · 0.1.4 edge light pacing on OnePlus Ace 5 / ColorOS 17
+The 900 ms base animation ran for about 450 ms with the device's 0.5× animator
+scale. Appearance → Preview edge light ran while the app bridge was stopped.
+The app preview recorded 54 frame intervals at 8.33 ms with 48 hardware
+presentation samples. The actual overlay showed light starting on the right,
+then reaching the left. WindowManager accepted the overlay's 120.00001 Hz hint,
+but the overlay presented at a median of 16.66 ms on this phone. The exact
+platform policy behind this window's frame rate is unknown. Recheck using
+adb shell dumpsys gfxinfo org.powervoice.android framestats. Read the Activity
+and PowerVoice Edge Feedback window sections separately. Capture the latter
+while the pulse is visible. The overlay follows elapsed time at either cadence.
+
+Physical 0.1.4 retest: the owner confirmed lock, wake, Wi-Fi and the edge
+effect, and reported that the effect was hard to notice. The captured short
+press was 125 ms and produced a power-button sleep event. The captured hold
+was 1,136 ms. Android accepted the Wi-Fi launch 165 ms after release and
+the overlay reached HAS_DRAWN at 408 ms, remaining visible for 452 ms.
+
+0.1.5 increases the first lit section, adds a darker outline, and holds the
+color longer before fading. The base duration is 1,200 ms. With the same
+0.5× animator setting, the overlay was drawn for 602–604 ms. Frame samples
+on the light PowerVoice screen showed the right edge first and light on both
+sides later. The preview recorded a median display presentation gap of
+8.329 ms (64 samples). The overlay measured 16.656 ms (12 samples).
+
+2026-12-08 · 0.1.6 light appeared only after release in earlier builds
+Listener service 3 schedules the optional cue at the minimum hold duration.
+It checks queued input before requesting the cue and keeps action launch on
+valid release. A late chord cancels its own cue. Keeping the broadcast pending
+until the animation ended delayed cancellation on the Ace 5. The receiver now
+returns after mounting the window. A scoped shell cue cleared 134 ms after the
+cancel request, and a cancel sent first suppressed the late cue entirely.
+On the Ace 5, 106 and 118 ms short presses produced the system's power-button
+sleep and wake. Two held presses showed the cue 671 and 490 ms after key-down
+and 269 and 410 ms before release. Android accepted both Wi-Fi launches about
+120 ms after release. The layer stayed visible for 600 and 605 ms at 0.5×.
+The owner accepted the new response. Restored ChatGPT Voice and verified the
+bridge, listener and enabled edge light. Recheck with sh tests/check.sh and
+correlate getevent -lt KEY_POWER transitions with monotonic WindowManager
+HAS_DRAWN and ActivityTaskManager START records on an authorized phone.
+
+2026-12-08 · ColorOS deferred a cached overlay receiver
+With Display Settings in the foreground, ColorOS marked an urgent edge
+broadcast DEFER_BY_OPLUS / FROZEN. The protected provider was reachable from the
+Android shell. The usual bridge pairing call woke the cached app and the old
+cue appeared after its original trigger. PowerVoice 0.1.7 requests new cues
+through that shell-only provider and hands each view to the main thread.
+The provider retains the screen, lock, and overlay-permission checks. Listener
+service 4 ships the new cue route. The renderer's 1,650 ms duration uses its
+completion callback to dismiss the window.
+
+The Android 17 emulator exercised the packaged cue route with another app in
+front. Gfxinfo reported 16.67 ms intervals at virtual 60 Hz and 8.33 ms at
+virtual 120 Hz after setting the emulator's render range to 120 Hz. Cancellation
+removed the targeted view, a late cancel spared its replacement, and replay
+mounted a fresh view. These are emulator render-timing records. The Ace 5
+retest of the updated cue route remains pending.

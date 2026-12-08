@@ -2,16 +2,48 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-PowerVoice 用實體電源鍵開啟 ChatGPT 語音。使用預設設定時，解鎖手機後長按約一秒再鬆開。
+PowerVoice 可設定 OnePlus Ace 5 的實體電源鍵長按動作，預設開啟 ChatGPT 語音。使用時請解鎖手機，長按約半秒再鬆開。
 要使用 Live，請在 ChatGPT 的「設定 → 語音 → 模型」選擇 Live。
+
+## Android 應用程式
+
+在一加 Ace 5 安裝本機建置的 PowerVoice APK。用已授權的 USB ADB 連接手機後，
+執行 `./bin/power-voice --serial DEVICE_SERIAL app-connect`。開啟 PowerVoice，點「安裝並啟用」。
+在應用程式內可以切換及預覽動作、調整長按時間和停用捷徑。
+外觀支援跟隨系統、淺色、深色，以及萊姆、藍色主題。
+開啟「邊緣光效」後，按到長按門檻時光會從電源鍵一側擴散，放開觸發動作。首次開啟需要允許顯示在其他應用程式上層。
+可在「外觀 → 預覽邊緣光效」單獨查看效果。
+
+應用程式和 CLI 共用手機上的設定與監聽服務。關閉應用程式後，監聽會繼續執行。[建置與架構](docs/android.md)
+主題和動效各有獨立預覽應用程式。[設計交接](docs/android.md#develop-the-theme-and-motion-independently)
+
+## 命令列工具
 
 在 macOS 或 Linux 安裝 Android 平台工具和 NDK 29.0.14206865，並為這台手機授權 ADB。
 透過 `adb devices` 查詢序號，再執行 `./bin/power-voice --serial 序號 install`。
 使用同一入口的 `status` 查看狀態，或用 `stop` 停止並還原原廠喚醒設定。
+啟用期間會關閉 ColorOS 的電源鍵語音喚醒。系統仍會收到短按與電源鍵加音量鍵的組合。
+
+## 選擇動作
+
+```sh
+./bin/power-voice --serial DEVICE_SERIAL action
+./bin/power-voice --serial DEVICE_SERIAL action chatgpt
+./bin/power-voice --serial DEVICE_SERIAL action system-assistant
+./bin/power-voice --serial DEVICE_SERIAL action app com.android.settings
+./bin/power-voice --serial DEVICE_SERIAL action activity PACKAGE/.EXPORTED_ACTIVITY
+./bin/power-voice --serial DEVICE_SERIAL action wifi-settings
+./bin/power-voice --serial DEVICE_SERIAL preview
+```
+
+可切換到 ColorOS 語音助理，不會更改 Android 預設助理。一次儲存一個動作，立即生效，不必重啟監聽程式。
+應用程式功能須提供可從外部啟動的 Activity，不支援私有畫面或主畫面捷徑。Wi-Fi 預設只開啟設定，不修改 Wi-Fi。
+`preview` 不必按電源鍵即可執行目前動作。它不驗證實體按鍵或助理回覆。
 
 ## 長按時間
 
-預設 **500–2500 毫秒**，包含上下限，鬆開時觸發。上下限須為正整數毫秒，且下限不大於上限。
+預設 **350–2500 毫秒**，包含上下限。手機亮屏、解鎖且長按期間未使用音量鍵時，鬆開電源鍵會觸發。
+上下限須為正整數毫秒，且下限不大於上限。
 設定儲存在手機上，下次按鍵時生效。
 
 ```sh

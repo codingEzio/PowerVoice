@@ -1,12 +1,27 @@
 # PowerVoice
 
-PowerVoice launches ChatGPT Voice from the physical power button. With the
-default settings, unlock the phone, hold Power for about a second, and release.
-Select **Live** under **ChatGPT → Settings → Voice → Model** to use Live.
+PowerVoice lets you choose what a physical Power hold does on a OnePlus Ace 5.
+It opens ChatGPT Voice by default. Unlock the phone, hold Power for about half
+a second, and release. Select **Live** under **ChatGPT → Settings → Voice → Model**
+to use Live.
 
 [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
-## Install
+## Android app
+
+Install the local PowerVoice APK on the OnePlus Ace 5. Connect it over authorized
+USB ADB and run `./bin/power-voice --serial DEVICE_SERIAL app-connect`. Open
+PowerVoice and choose **Install and enable**. Use the app to choose an action,
+preview it, set the hold duration and turn the shortcut off. Appearance offers
+system, light and dark modes with Lime and Blue palettes.
+Turn on **Edge light** to see the screen edges light up once the held key reaches the minimum duration.
+Android asks permission to show it over your current app.
+
+The app and CLI use the same on-device settings and listener. The listener
+keeps running when you close the app. [Build and architecture](docs/android.md)
+The theme and motion each have an independent Android preview. [Design handoffs](docs/android.md#develop-the-theme-and-motion-independently)
+
+## Command-line tools
 
 ADB must already be authorized on the phone. On macOS or Linux, install
 Android platform-tools and Android NDK 29.0.14206865.
@@ -20,13 +35,35 @@ adb devices
 ```
 
 Installation adds the ChatGPT Quick Settings tile and saves the current ColorOS
-power-key wakeup setting. `stop` restores that setting.
+power-key wakeup setting. PowerVoice turns off the ColorOS power-key assistant
+while armed. `stop` restores the saved setting. Android still receives the
+physical key events, including taps and Power + Volume combinations.
+
+## Choose an action
+
+```sh
+./bin/power-voice --serial DEVICE_SERIAL action
+./bin/power-voice --serial DEVICE_SERIAL action chatgpt
+./bin/power-voice --serial DEVICE_SERIAL action system-assistant
+./bin/power-voice --serial DEVICE_SERIAL action app com.android.settings
+./bin/power-voice --serial DEVICE_SERIAL action activity PACKAGE/.EXPORTED_ACTIVITY
+./bin/power-voice --serial DEVICE_SERIAL action wifi-settings
+./bin/power-voice --serial DEVICE_SERIAL preview
+```
+
+`system-assistant` opens the ColorOS assistant without changing Android's default
+assistant. Choose one action at a time. It stays saved on the phone and takes
+effect without restarting the listener. For an app feature, use an activity
+the app exposes for external launch. Private screens and launcher shortcuts
+are not supported. The Wi-Fi preset opens settings and does not change Wi-Fi.
+`preview` calls the same dispatcher without pressing Power. It does not test
+the key or prove that an assistant can answer.
 
 ## Adjust the hold duration
 
-The default window is **500–2500 ms**. Both ends are inclusive. Voice starts
-when Power is released, provided the phone is awake and unlocked and neither
-volume key was used in the gesture.
+The default window is **350–2500 ms**, inclusive. Releasing Power runs the
+selected action while the phone is awake and unlocked. A volume-key
+combination cancels the shortcut.
 
 ```sh
 ./bin/power-voice --serial DEVICE_SERIAL hold

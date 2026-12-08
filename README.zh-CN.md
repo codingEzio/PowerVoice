@@ -2,16 +2,48 @@
 
 [English](README.md) · [繁體中文](README.zh-TW.md)
 
-PowerVoice 用实体电源键打开 ChatGPT 语音。使用默认设置时，解锁手机后长按约一秒再松开。
+PowerVoice 可设置一加 Ace 5 的实体电源键长按动作，默认打开 ChatGPT 语音。使用时请解锁手机，长按约半秒再松开。
 要使用 Live，请在 ChatGPT 的「设置 → 语音 → 模型」选择 Live。
+
+## Android 应用
+
+在一加 Ace 5 安装本机构建的 PowerVoice APK。用已授权的 USB ADB 连接手机后，
+运行 `./bin/power-voice --serial DEVICE_SERIAL app-connect`。打开 PowerVoice，点「安装并启用」。
+在应用里可以切换和预览动作、调整长按时长和停用快捷动作。
+外观支持跟随系统、浅色、深色，以及青柠、蓝色主题。
+开启「边缘光效」后，按到长按门槛时光会从电源键一侧扩散，松手触发动作。首次开启需要允许显示在其他应用上层。
+在「外观 → 预览边缘光效」可以单独查看效果。
+
+应用和 CLI 共用手机上的设置与监听服务。关闭应用后，监听继续运行。[构建与架构](docs/android.md)
+主题和动效各有独立预览应用。[设计交接](docs/android.md#develop-the-theme-and-motion-independently)
+
+## 命令行工具
 
 在 macOS 或 Linux 装好 Android 平台工具和 NDK 29.0.14206865，并为这台手机授权 ADB。
 用 `adb devices` 查序列号后，运行 `./bin/power-voice --serial 序列号 install`。
 用同一入口的 `status` 查看状态，或用 `stop` 停止并恢复原厂唤醒设置。
+启用期间会关闭 ColorOS 的电源键语音唤醒。系统仍会收到短按和电源键与音量键的组合。
+
+## 选择动作
+
+```sh
+./bin/power-voice --serial DEVICE_SERIAL action
+./bin/power-voice --serial DEVICE_SERIAL action chatgpt
+./bin/power-voice --serial DEVICE_SERIAL action system-assistant
+./bin/power-voice --serial DEVICE_SERIAL action app com.android.settings
+./bin/power-voice --serial DEVICE_SERIAL action activity PACKAGE/.EXPORTED_ACTIVITY
+./bin/power-voice --serial DEVICE_SERIAL action wifi-settings
+./bin/power-voice --serial DEVICE_SERIAL preview
+```
+
+可切到 ColorOS 语音助手，不会更改 Android 默认助手。一次保存一个动作，立即生效，无需重启监听器。
+应用功能须提供可从外部启动的 Activity，不支持私有页面或桌面快捷方式。Wi-Fi 预设只打开设置，不修改 Wi-Fi。
+`preview` 不按电源键即可运行当前动作。它不验证物理按键或助手回答。
 
 ## 长按时长
 
-默认 **500–2500 毫秒**，包含上下限，松开时触发。上下限须为正整数毫秒，且下限不大于上限。
+默认 **350–2500 毫秒**，包含上下限。手机亮屏、解锁且长按期间未使用音量键时，松开电源键会触发。
+上下限须为正整数毫秒，且下限不大于上限。
 设置保存在手机上，下次按键时生效。
 
 ```sh
