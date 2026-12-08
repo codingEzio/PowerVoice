@@ -130,7 +130,7 @@ activity_json='{"action":"activity","target":"com.example.app/.Public$Activity"}
 wifi='{"action":"wifi-settings","target":null}'
 
 test "$(power_voice action)" = "$default"
-test "$(power_voice snapshot)" = '{"installed":true,"serviceVersion":4,"status":{"state":"stopped","desired":"disabled","guardPid":0,"listenerPid":0,"lastAction":"none"},"selection":{"action":"chatgpt","target":null},"hold":{"minHoldMs":350,"maxHoldMs":2500},"edgeFeedback":false}'
+test "$(power_voice snapshot)" = '{"installed":true,"serviceVersion":5,"status":{"state":"stopped","desired":"disabled","guardPid":0,"listenerPid":0,"lastAction":"none"},"selection":{"action":"chatgpt","target":null},"hold":{"minHoldMs":350,"maxHoldMs":2500},"edgeFeedback":false}'
 touch enabled
 dispatch
 assert_command 'cmd statusbar click-tile com.openai.chatgpt/com.openai.feature.voice.impl.quicktile.QuickTileService'

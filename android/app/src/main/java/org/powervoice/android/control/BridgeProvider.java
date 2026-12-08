@@ -11,21 +11,25 @@ import android.os.Binder;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
+import android.provider.Settings;
 
 import org.powervoice.android.ui.feedback.EdgeFeedbackReceiver;
+
+import java.io.FileNotFoundException;
+import java.io.IOException;
 
 public final class BridgeProvider extends ContentProvider {
     private static final int SHELL_UID = 2000;
     private static final String KEY = "key";
+    private final EdgeCueStream edgeStream = new EdgeCueStream();
 
     @Override public boolean onCreate() {
         return true;
     }
 
     @Override public Bundle call(String method, String argument, Bundle extras) {
-        if (Binder.getCallingUid() != SHELL_UID) {
-            throw new SecurityException("PowerVoice device control requires the authorized Android shell.");
-        }
+        requireShell();
         return switch (method) {
             case "pair" -> {
                 Bundle result = new Bundle();
@@ -35,6 +39,34 @@ public final class BridgeProvider extends ContentProvider {
             case "edge" -> edge(argument, extras);
             default -> throw new IllegalArgumentException("Unknown PowerVoice bridge operation.");
         };
+    }
+
+    @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        requireShell();
+        if (!"/edge-relay".equals(uri.getPath()) || !"w".equals(mode)) {
+            throw new FileNotFoundException("Unknown PowerVoice stream.");
+        }
+        Context app = getContext().getApplicationContext();
+        final long identity = Binder.clearCallingIdentity();
+        try {
+            if (!Settings.canDrawOverlays(app)) {
+                throw new FileNotFoundException("The PowerVoice overlay permission is off.");
+            }
+            return edgeStream.open(app);
+        } catch (IOException error) {
+            if (error instanceof FileNotFoundException missing) throw missing;
+            FileNotFoundException unavailable = new FileNotFoundException("Could not open the PowerVoice edge relay.");
+            unavailable.initCause(error);
+            throw unavailable;
+        } finally {
+            Binder.restoreCallingIdentity(identity);
+        }
+    }
+
+    private static void requireShell() {
+        if (Binder.getCallingUid() != SHELL_UID) {
+            throw new SecurityException("PowerVoice device control requires the authorized Android shell.");
+        }
     }
 
     private Bundle edge(String action, Bundle extras) {

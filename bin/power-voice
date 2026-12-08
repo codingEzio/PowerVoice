@@ -56,7 +56,7 @@ build_listener() {
         exit 1
     fi
     "$1" -std=c17 -O2 -Wall -Wextra -Werror \
-        "$root/native/listener.c" "$root/native/gesture.c" \
+        "$root/native/listener.c" "$root/native/edge_relay.c" "$root/native/gesture.c" \
         "$root/native/hold_settings.c" -o "$output"
 }
 
@@ -157,7 +157,12 @@ app_bridge() {
         phone push "$root/device/bridge.sh" "$bridge/$upload" >&2
         phone shell "mv -f $bridge/$upload $bridge/bridge.sh"
     fi
-    phone shell "if [ -f $bridge/bridge.sh ]; then timeout 15 sh $bridge/bridge.sh $1 $bridge; else printf '%s\n' '{\"appBridge\":\"stopped\"}'; fi"
+    command="if [ -f $bridge/bridge.sh ]; then timeout 15 sh $bridge/bridge.sh $1 $bridge; else printf '%s\n' '{\"appBridge\":\"stopped\"}'; fi"
+    if [ "$1" = connect ]; then
+        # Give an armed listener a chance to reopen its edge stream after an app restart.
+        command="$command && if [ -f $destination/edge_feedback ]; then touch $destination/edge_feedback; fi"
+    fi
+    phone shell "$command"
 }
 
 watch_device() {

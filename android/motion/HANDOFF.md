@@ -8,6 +8,7 @@ Use [`preview/`](preview/) for samples.
 | --- | --- |
 | Edge shape, spread, fade, and frame-rate hint | [`EdgeLightView.java`](src/main/java/org/powervoice/android/motion/EdgeLightView.java) |
 | Base edge duration | [`edge_light.xml`](src/main/res/values/edge_light.xml) |
+| One-time offscreen shader warmup | [`EdgeLightWarmup.java`](src/main/java/org/powervoice/android/motion/EdgeLightWarmup.java) |
 | Status text transition | [`StatusTransition.java`](src/main/java/org/powervoice/android/motion/StatusTransition.java) |
 
 The host supplies three resolved `Colors`. It mounts a fresh `EdgeLightView`,
@@ -17,16 +18,18 @@ completion once on finish, cancel, or detach so the host can remove the view.
 presentation. The app owns gesture timing, overlay permission, window policy,
 and action launch. A renderer can be replaced behind this view contract.
 
-The baseline edge response starts on the power-button side, travels around the
-perimeter, and fades. Its tuned base duration is 1.65 seconds (adjusted from
-the 1.2 second baseline for a fast power-side ignition, a slow fluid perimeter
-spread with breathing iridescent ribbons, a brief dwell, and a gradual fade-out).
+The edge response starts on the power-button side, travels around the
+perimeter, and fades. The base duration is 1.9 seconds. The longer interval
+gives the spread, dwell, and fade more time after the initial ignition.
+The renderer follows the system's animation scale.
 On API 33+, `EdgeLightView` uses a hardware-accelerated AGSL `RuntimeShader`
 that tracks `WindowInsets` rounded corners and clips out the screen interior;
 API 28–32 falls back to a multi-stroke `SweepGradient` and `RadialGradient`
 renderer with the same pacing. Keep time-based motion with Android's animator
 and support the frame rate selected for the display. The static confirmation
 remains visible when system animations are disabled.
+The host may warm the same shader on a small offscreen surface before a cue.
+The warmup creates no overlay window. The preview can play independently.
 The Ace 5 measured 120 Hz for the in-app preview and about 60 Hz for its
 cross-app overlay in the original acceptance run. Read both surfaces separately
 when testing device cadence.

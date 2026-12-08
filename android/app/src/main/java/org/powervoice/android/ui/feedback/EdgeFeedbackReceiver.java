@@ -21,6 +21,10 @@ public final class EdgeFeedbackReceiver extends BroadcastReceiver {
         return SHOW.equals(action) && pressId >= 0 || CANCEL.equals(action) && pressId > 0;
     }
 
+    public static void warmUp(Context context) {
+        EdgeFeedbackOverlay.warmUp(context);
+    }
+
     /** Delivers the signal from the receiver or the shell provider on the main thread. */
     public static void deliver(Context context, String action, long pressId) {
         if (!isValidSignal(action, pressId)) {

@@ -13,12 +13,18 @@ import android.view.Display;
 import android.view.WindowManager;
 
 import org.powervoice.android.motion.EdgeLightView;
+import org.powervoice.android.motion.EdgeLightWarmup;
 import org.powervoice.android.theme.Appearance;
 
 final class EdgeFeedbackOverlay {
     // One window keeps the combined opacity below Android's touch-through limit.
     private static EdgeLightView visible;
     private static long visiblePress;
+
+    static void warmUp(Context context) {
+        Context styled = new ContextThemeWrapper(context, Appearance.themeFor(context));
+        EdgeLightWarmup.render(styled, EdgeLightAppearance.colors(styled));
+    }
 
     static void show(Context context, long pressId) {
         if (visible != null) {

@@ -18,8 +18,11 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "edge_relay.h"
 #include "gesture.h"
 #include "hold_settings.h"
+
+enum { EDGE_WATCH = KEY_COUNT, EDGE_STREAM, WATCH_COUNT };
 
 static const int key_codes[KEY_COUNT] = { KEY_VOLUMEDOWN, KEY_VOLUMEUP, KEY_POWER };
 static const char *const device_names[KEY_COUNT] = { "gpio-keys", "pmic_resin", "pmic_pwrkey" };
@@ -138,8 +141,10 @@ static bool launch_job(volatile sig_atomic_t *job, const char *operation, const 
     return child > 0;
 }
 
-static bool signal_feedback(const struct gesture *gesture, bool cancel)
+static bool signal_feedback(const struct gesture *gesture, int relay, bool cancel)
 {
+    if (!cancel && access("edge_feedback", F_OK) != 0) return false;
+    if (send_edge_signal(relay, gesture->power_down_us, cancel)) return true;
     char press_id[32];
     snprintf(press_id, sizeof press_id, "%" PRIu64, gesture->power_down_us);
     return cancel ? launch_job(&cancel_pid, "cancel-cue", press_id)
@@ -195,7 +200,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "Cannot read the saved hold window. Run hold reset.\n");
         return EXIT_FAILURE;
     }
-    struct pollfd inputs[KEY_COUNT];
+    struct pollfd inputs[WATCH_COUNT];
     for (int key = 0; key < KEY_COUNT; ++key) inputs[key] = (struct pollfd){ .fd = -1, .events = POLLIN };
     if (open_inputs(inputs) != 0) return EXIT_FAILURE;
 
@@ -207,6 +212,13 @@ int main(int argc, char **argv)
         perror("observe action exit");
         return EXIT_FAILURE;
     }
+    struct sigaction broken_pipe = { .sa_handler = SIG_IGN };
+    sigemptyset(&broken_pipe.sa_mask);
+    if (sigaction(SIGPIPE, &broken_pipe, NULL) < 0) return EXIT_FAILURE;
+    inputs[EDGE_WATCH] = (struct pollfd){ .fd = watch_edge_feedback(), .events = POLLIN };
+    inputs[EDGE_STREAM] = (struct pollfd){ .fd = -1 };
+    int *relay = &inputs[EDGE_STREAM].fd;
+    if (access("edge_feedback", F_OK) == 0) *relay = open_edge_relay();
     struct key_transition transitions[KEY_COUNT] = {0};
     bool valid_window = true;
     bool waiting_for_cue = false;
@@ -215,10 +227,22 @@ int main(int argc, char **argv)
     if (ready == NULL || fclose(ready) != 0) return EXIT_FAILURE;
     for (;;) {
         const int timeout = waiting_for_cue ? feedback_poll_timeout(&gesture) : -1;
-        if (poll(inputs, KEY_COUNT, timeout) < 0) {
+        if (poll(inputs, WATCH_COUNT, timeout) < 0) {
             if (errno == EINTR) continue;
             perror("poll input");
             return EXIT_FAILURE;
+        }
+        if (inputs[EDGE_STREAM].revents != 0) {
+            close(*relay);
+            *relay = -1;
+        }
+        if ((inputs[EDGE_WATCH].revents & POLLIN) != 0 && edge_feedback_changed(inputs[EDGE_WATCH].fd)) {
+            if (access("edge_feedback", F_OK) == 0) {
+                if (*relay < 0) *relay = open_edge_relay();
+            } else if (*relay >= 0) {
+                close(*relay);
+                *relay = -1;
+            }
         }
         for (int key = 0; key < KEY_COUNT; ++key) {
             if (inputs[key].revents & (POLLERR | POLLHUP | POLLNVAL)) {
@@ -249,7 +273,7 @@ int main(int argc, char **argv)
                 activate = true;
                 requested_cue = false;
             } else if (requested_cue && (gesture.chord || !gesture.down[POWER])) {
-                signal_feedback(&gesture, true);
+                signal_feedback(&gesture, *relay, true);
                 requested_cue = false;
             }
         }
@@ -257,7 +281,7 @@ int main(int argc, char **argv)
         if (activate) launch_job(&action_pid, "dispatch", cue_on_release ? NULL : "cue-requested");
         if (waiting_for_cue && feedback_poll_timeout(&gesture) == 0) {
             waiting_for_cue = false;
-            requested_cue = signal_feedback(&gesture, false);
+            requested_cue = signal_feedback(&gesture, *relay, false);
         }
     }
 }

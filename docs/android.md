@@ -70,9 +70,10 @@ overlay permission prompt. When a held key reaches the minimum duration,
 PowerVoice requests the edge light. The effect starts on the power-button
 side and travels around the display.
 Release within the configured window to launch the chosen action.
-The Android shell sends the cue through PowerVoice's protected local provider.
-On the OnePlus Ace 5 with version 0.1.7, the effect can appear after release
-on a half-second hold. A valid release still requests the selected action.
+While the listener and edge light are enabled, a protected local stream keeps
+the renderer ready. The app warms the shader offscreen once per process. Action
+launch on release runs independently of the stream. If the stream is unavailable,
+the listener can request the cue through the existing provider call.
 **Appearance → Preview edge light** shows the current palette in the app.
 This preview needs only the installed APK. The CLI's `feedback` command
 reads or toggles the cross-app setting.
