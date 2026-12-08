@@ -1,0 +1,54 @@
+# PowerVoice motion handoff
+
+Own the timing and drawing for the edge light and the status transition. Work
+in this directory for curves, shape, contrast geometry, and motion fallback.
+Use [`preview/`](preview/) for samples.
+
+| Change | Entry point |
+| --- | --- |
+| Edge shape, spread, fade, and frame-rate hint | [`EdgeLightView.java`](src/main/java/org/powervoice/android/motion/EdgeLightView.java) |
+| Base edge duration | [`edge_light.xml`](src/main/res/values/edge_light.xml) |
+| Status text transition | [`StatusTransition.java`](src/main/java/org/powervoice/android/motion/StatusTransition.java) |
+
+The host supplies three resolved `Colors`. It mounts a fresh `EdgeLightView`,
+calls `play(completion)` on the main thread, and may call `cancel()`. Run the
+completion once on finish, cancel, or detach so the host can remove the view.
+`StatusTransition.show()` commits the new text immediately and animates its
+presentation. The app owns gesture timing, overlay permission, window policy,
+and action launch. A renderer can be replaced behind this view contract.
+
+The baseline edge response starts on the power-button side, travels around the
+perimeter, and fades. Its tuned base duration is 1.65 seconds (adjusted from
+the 1.2 second baseline for a fast power-side ignition, a slow fluid perimeter
+spread with breathing iridescent ribbons, a brief dwell, and a gradual fade-out).
+On API 33+, `EdgeLightView` uses a hardware-accelerated AGSL `RuntimeShader`
+that tracks `WindowInsets` rounded corners and clips out the screen interior;
+API 28–32 falls back to a multi-stroke `SweepGradient` and `RadialGradient`
+renderer with the same pacing. Keep time-based motion with Android's animator
+and support the frame rate selected for the display. The static confirmation
+remains visible when system animations are disabled.
+The Ace 5 measured 120 Hz for the in-app preview and about 60 Hz for its
+cross-app overlay in the original acceptance run. Read both surfaces separately
+when testing device cadence.
+
+## Check a change
+
+Use JDK 17, Gradle 8.14.3, and Android SDK Platform 36. This directory contains
+its own Gradle settings, library, and preview. From the repository root, run
+the project's wrapper against this directory.
+
+```sh
+./android/gradlew -p android/motion :motion-preview:assembleDebug :motion-preview:lintDebug
+```
+
+Install `preview/build/outputs/apk/debug/motion-preview-debug.apk` from this directory
+as **PowerVoice Motion** on an Android 9 or later test device. The package is
+`org.powervoice.android.designpreview.motion`. It uses fixed sample colors and
+its own light and dark backgrounds. Play, stop, replay, and try the status
+transition. On a test device, disable system animations to confirm the static
+feedback, then restore the prior setting. The preview has no shortcut or overlay
+controls.
+
+For a model handoff, give it this directory and the project's Gradle wrapper,
+or use installed Gradle 8.14.3 from the copied directory. Ask for the timings
+and the playback, cancellation, and accessibility states checked.

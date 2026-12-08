@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">PowerVoice</string>
+    <string name="appearance">Appearance</string>
+    <string name="color_mode">Color mode</string>
+    <string name="palette">Theme</string>
+    <string name="appearance_option">%1$s · %2$s</string>
+    <string name="mode_system">System</string>
+    <string name="mode_light">Light</string>
+    <string name="mode_dark">Dark</string>
+    <string name="palette_lime">Lime</string>
+    <string name="palette_blue">Blue</string>
+    <string name="appearance_cancel">Cancel</string>
+    <string name="appearance_close">Close</string>
+</resources>

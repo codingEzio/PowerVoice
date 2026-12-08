@@ -1,0 +1,9 @@
+<resources>
+    <string name="preview_app_name">PowerVoice Motion</string>
+    <string name="play_edge">Play edge light</string>
+    <string name="stop_edge">Stop edge light</string>
+    <string name="play_status_change">Play status transition</string>
+    <string name="sample_listening">Listening</string>
+    <string name="sample_paused">Paused</string>
+    <string name="dark_backdrop">Dark background</string>
+</resources>

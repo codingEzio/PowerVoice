@@ -1,0 +1,14 @@
+<resources>
+    <string name="preview_app_name">PowerVoice 主題預覽</string>
+    <string name="sample_action">ChatGPT 語音</string>
+    <string name="sample_shortcut">電源鍵捷徑</string>
+    <string name="sample_edge">邊緣光效</string>
+    <string name="sample_hold">長按時間 · 350–2500 毫秒</string>
+    <string name="sample_last_action">上次長按 · 已要求啟動</string>
+    <string name="sample_ready">監聽中</string>
+    <string name="sample_paused">已暫停</string>
+    <string name="sample_failed">無法讀取狀態</string>
+    <string name="sample_error_detail">無法讀取監聽器狀態。</string>
+    <string name="show_sample_error">顯示錯誤</string>
+    <string name="clear_sample_error">清除錯誤</string>
+</resources>

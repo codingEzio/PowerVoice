@@ -1,0 +1,9 @@
+<resources>
+    <string name="preview_app_name">PowerVoice 動效預覽</string>
+    <string name="play_edge">播放邊緣光效</string>
+    <string name="stop_edge">停止邊緣光效</string>
+    <string name="play_status_change">播放狀態切換</string>
+    <string name="sample_listening">監聽中</string>
+    <string name="sample_paused">已暫停</string>
+    <string name="dark_backdrop">深色背景</string>
+</resources>

@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">PowerVoice</string>
+    <string name="appearance">外觀</string>
+    <string name="color_mode">明暗模式</string>
+    <string name="palette">主題</string>
+    <string name="appearance_option">%1$s · %2$s</string>
+    <string name="mode_system">跟隨系統</string>
+    <string name="mode_light">淺色</string>
+    <string name="mode_dark">深色</string>
+    <string name="palette_lime">萊姆</string>
+    <string name="palette_blue">藍色</string>
+    <string name="appearance_cancel">取消</string>
+    <string name="appearance_close">關閉</string>
+</resources>

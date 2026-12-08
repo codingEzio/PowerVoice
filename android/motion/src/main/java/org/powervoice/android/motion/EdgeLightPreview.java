@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.powervoice.android.motion;
+
+import android.app.Activity;
+import android.widget.FrameLayout;
+
+public final class EdgeLightPreview {
+    private EdgeLightPreview() {}
+
+    public static void show(Activity activity, EdgeLightView.Colors colors) {
+        FrameLayout content = activity.findViewById(android.R.id.content);
+        if (content.findViewWithTag(EdgeLightPreview.class) != null) {
+            return;
+        }
+        EdgeLightView pulse = new EdgeLightView(activity, colors);
+        pulse.setTag(EdgeLightPreview.class);
+        pulse.setAlpha(EdgeLightView.DEFAULT_OPACITY);
+        content.addView(pulse, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        pulse.play(() -> content.removeView(pulse));
+    }
+
+    public static void cancel(Activity activity) {
+        FrameLayout content = activity.findViewById(android.R.id.content);
+        EdgeLightView pulse = content.findViewWithTag(EdgeLightPreview.class);
+        if (pulse != null) {
+            pulse.cancel();
+        }
+    }
+}

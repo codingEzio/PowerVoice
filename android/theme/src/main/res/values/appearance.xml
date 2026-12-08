@@ -1,0 +1,95 @@
+<resources>
+    <!-- The panel and host consume these colors by role. -->
+    <attr name="pvBackground" format="color" />
+    <attr name="pvSurface" format="color" />
+    <attr name="pvHero" format="color" />
+    <attr name="pvText" format="color" />
+    <attr name="pvMuted" format="color" />
+    <attr name="pvOutline" format="color" />
+    <attr name="pvAccent" format="color" />
+    <attr name="pvOnAccent" format="color" />
+    <attr name="pvError" format="color" />
+    <attr name="pvRipple" format="color" />
+    <attr name="pvPulseRim" format="color" />
+    <attr name="pvPulseGlow" format="color" />
+    <attr name="pvPulseOutline" format="color" />
+
+    <style name="Theme.PowerVoice.Light" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F4F5EF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:colorAccent">?attr/pvAccent</item>
+        <item name="pvBackground">#F4F5EF</item>
+        <item name="pvSurface">#FFFFFF</item>
+        <item name="pvHero">#E9EEDF</item>
+        <item name="pvText">#151A15</item>
+        <item name="pvMuted">#484F43</item>
+        <item name="pvOutline">#CBD1C3</item>
+        <item name="pvAccent">#3D5E06</item>
+        <item name="pvOnAccent">#FFFFFF</item>
+        <item name="pvError">#A12621</item>
+        <item name="pvRipple">#20212622</item>
+        <item name="pvPulseRim">#DFFF7F</item>
+        <item name="pvPulseGlow">#66AF16</item>
+        <item name="pvPulseOutline">#1C360A</item>
+    </style>
+
+    <style name="Theme.PowerVoice.Dark" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#131713</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:colorAccent">?attr/pvAccent</item>
+        <item name="pvBackground">#131713</item>
+        <item name="pvSurface">#1C231B</item>
+        <item name="pvHero">#242F21</item>
+        <item name="pvText">#EDF2E9</item>
+        <item name="pvMuted">#BAC4B4</item>
+        <item name="pvOutline">#414C3F</item>
+        <item name="pvAccent">#C5F55B</item>
+        <item name="pvOnAccent">#1B2509</item>
+        <item name="pvError">#FFB4A9</item>
+        <item name="pvRipple">#28FFFFFF</item>
+        <item name="pvPulseRim">#E8FF98</item>
+        <item name="pvPulseGlow">#95EF24</item>
+        <item name="pvPulseOutline">#1C360A</item>
+    </style>
+
+    <style name="Theme.PowerVoice.Light.Blue" parent="Theme.PowerVoice.Light">
+        <item name="pvHero">#E4EDFC</item>
+        <item name="pvAccent">#244FAF</item>
+        <item name="pvPulseRim">#B8E2FF</item>
+        <item name="pvPulseGlow">#2679F0</item>
+        <item name="pvPulseOutline">#142651</item>
+    </style>
+
+    <style name="Theme.PowerVoice.Dark.Blue" parent="Theme.PowerVoice.Dark">
+        <item name="pvHero">#202E42</item>
+        <item name="pvAccent">#A6C5FF</item>
+        <item name="pvOnAccent">#142953</item>
+        <item name="pvPulseRim">#D4EEFF</item>
+        <item name="pvPulseGlow">#639CFF</item>
+        <item name="pvPulseOutline">#142651</item>
+    </style>
+
+    <style name="Widget.PowerVoice.Button" parent="android:style/Widget.Material.Button.Borderless">
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">?attr/pvText</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="Widget.PowerVoice.Button.Primary" parent="Widget.PowerVoice.Button">
+        <item name="android:background">@drawable/pv_primary</item>
+        <item name="android:textColor">?attr/pvOnAccent</item>
+    </style>
+
+    <style name="Widget.PowerVoice.Button.Secondary" parent="Widget.PowerVoice.Button">
+        <item name="android:background">@drawable/pv_secondary</item>
+    </style>
+</resources>
