@@ -1,0 +1,51 @@
+plugins {
+    id "com.android.application"
+}
+
+def repository = rootProject.projectDir.parentFile
+def serviceAssets = layout.buildDirectory.dir("generated/powervoice-assets")
+
+android {
+    namespace "org.powervoice.android"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "org.powervoice.android"
+        minSdk 28
+        targetSdk 36
+        versionCode 8
+        versionName "0.1.7"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDir(serviceAssets)
+}
+
+dependencies {
+    implementation "org.powervoice.android:theme"
+    implementation "org.powervoice.android:motion"
+}
+
+def stageDeviceService = tasks.register("stageDeviceService") {
+    inputs.files(fileTree(new File(repository, "native")),
+        fileTree(new File(repository, "device")), new File(repository, "bin/power-voice"))
+    inputs.property("ndkOverride", providers.environmentVariable("ANDROID_NDK_HOME").orElse(""))
+    outputs.dir(serviceAssets)
+    doLast {
+        def output = serviceAssets.get().dir("device").asFile
+        output.mkdirs()
+        exec {
+            environment "ANDROID_SDK_ROOT", android.sdkDirectory.absolutePath
+            commandLine new File(repository, "bin/power-voice").absolutePath, "build",
+                new File(output, "listener").absolutePath
+        }
+        copy {
+            from new File(repository, "device")
+            include "control.sh", "guard.sh", "action.sh"
+            into output
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn(stageDeviceService) }

@@ -1,0 +1,36 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id in ["com.android.application", "com.android.library"]) {
+                useModule("com.android.tools.build:gradle:8.12.0")
+            }
+        }
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "PowerVoice"
+include(":app")
+
+includeBuild("theme") {
+    dependencySubstitution {
+        substitute module("org.powervoice.android:theme") using project(":")
+    }
+}
+includeBuild("motion") {
+    dependencySubstitution {
+        substitute module("org.powervoice.android:motion") using project(":")
+    }
+}
