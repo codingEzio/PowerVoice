@@ -20,15 +20,14 @@ flowchart LR
 
 ## Build
 
-Use JDK 17, Android SDK Platform 36, Build Tools 35.0.0, and NDK 29.0.14206865.
+Use `just`, JDK 17, Android SDK Platform 36, Build Tools 35.0.0, and NDK 29.0.14206865.
 Set `ANDROID_HOME` or configure the SDK in Android Studio. Set
 `ANDROID_NDK_HOME` if the NDK is installed separately.
 
 ```sh
-./android/gradlew -p android :app:assembleDebug :app:lintDebug
-sh tests/check.sh
-sh tests/bridge_check.sh
-python3 tests/launch_agent_test.py
+just --list
+just build
+just check
 ```
 
 The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
@@ -43,16 +42,24 @@ checksum. Cached builds can use `--offline`. [Gradle checksums](https://gradle.o
 
 ## Use
 
-Install the APK and connect the OnePlus Ace 5 (PKG110) over authorized USB ADB.
+Connect the OnePlus Ace 5 (PKG110) over authorized USB ADB.
 
 ```sh
-./bin/power-voice --serial DEVICE_SERIAL app-connect
+just redeploy
 ```
+
+`just redeploy` builds and installs. `just reinstall` uses the existing debug
+APK. Both update the app in place, verify the installed APK, sync bundled
+listener files when their contents differ, reconnect the bridge, and print a
+device snapshot. The saved action, hold window, and listener enable setting carry
+through the update. Supply a serial as the optional argument when selecting
+a specific device, for example `just redeploy DEVICE_SERIAL`.
 
 The authorized shell starts the bridge on the phone. The app and bridge
 authenticate each connection using a pairing key and random challenges.
-The bridge listens on Android loopback only. Open PowerVoice and choose
-**Install and enable** or **Update and enable**. The action, hold window
+The bridge listens on Android loopback only. A fresh installation starts with
+the shortcut off. Use **Enable power-button shortcut** in the app to turn it on.
+The action, hold window
 and listener live at `/data/local/tmp/power-voice`. The bridge lives at
 `/data/local/tmp/power-voice-app`. Theme preferences stay in the app's
 private data.
@@ -64,6 +71,9 @@ shortcut in the app or with
 `power-voice --serial SERIAL stop` to restore the saved ColorOS setting.
 Use `power-voice --serial SERIAL install --keep-state` when refreshing the
 device files with the current enable setting.
+
+For a source delivery, `just commit "message" path...` commits the named paths.
+`just push` pushes `main` to `origin`, with the repository's Git hooks active.
 
 **Edge light** is optional. Enable it in the app and follow the Android
 overlay permission prompt. When a held key reaches the minimum duration,
@@ -95,8 +105,8 @@ flowchart LR
 
 | Work | Handoff | Build from the repository root |
 | --- | --- | --- |
-| Theme and layout | [Theme handoff](../android/theme/HANDOFF.md) | `./android/gradlew -p android/theme :theme-preview:assembleDebug` |
-| Edge light and status motion | [Motion handoff](../android/motion/HANDOFF.md) | `./android/gradlew -p android/motion :motion-preview:assembleDebug` |
+| Theme and layout | [Theme handoff](../android/theme/HANDOFF.md) | `just theme-preview` |
+| Edge light and status motion | [Motion handoff](../android/motion/HANDOFF.md) | `just motion-preview` |
 
 Each directory is a Gradle build that can be copied and worked on separately.
 The production app includes the same libraries through Gradle composite builds.

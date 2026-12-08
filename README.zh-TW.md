@@ -7,8 +7,8 @@ PowerVoice 可設定 OnePlus Ace 5 的實體電源鍵長按動作，預設開啟
 
 ## Android 應用程式
 
-在一加 Ace 5 安裝本機建置的 PowerVoice APK。用已授權的 USB ADB 連接手機後，
-執行 `./bin/power-voice --serial DEVICE_SERIAL app-connect`。開啟 PowerVoice，點「安裝並啟用」。
+用已授權的 USB ADB 連接一加 Ace 5，執行 `just redeploy` 建置並安裝 PowerVoice。
+已有 APK 時可用 `just reinstall` 原位重裝。需要使用捷徑時，在 PowerVoice 裡開啟電源鍵捷徑。
 在應用程式內可以切換及預覽動作、調整長按時間和停用捷徑。
 外觀支援跟隨系統、淺色、深色，以及萊姆、藍色主題。
 開啟「邊緣光效」後，按到長按門檻時光會從電源鍵一側擴散，放開觸發動作。首次開啟需要允許顯示在其他應用程式上層。

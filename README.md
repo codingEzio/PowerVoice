@@ -9,10 +9,10 @@ to use Live.
 
 ## Android app
 
-Install the local PowerVoice APK on the OnePlus Ace 5. Connect it over authorized
-USB ADB and run `./bin/power-voice --serial DEVICE_SERIAL app-connect`. Open
-PowerVoice and choose **Install and enable**. Use the app to choose an action,
-preview it, set the hold duration and turn the shortcut off. Appearance offers
+Connect the OnePlus Ace 5 over authorized USB ADB and run `just redeploy` to
+build and install PowerVoice. `just reinstall` uses the APK you already built.
+Open PowerVoice to enable the power-button shortcut, choose or preview an
+action, and adjust the hold duration. Appearance offers
 system, light and dark modes with Lime and Blue palettes.
 Turn on **Edge light** to see the screen edges light up once the held key reaches the minimum duration.
 Android asks permission to show it over your current app.

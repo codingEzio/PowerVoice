@@ -21,8 +21,8 @@ edge light. The motion library receives resolved colors from the host.
 ## Check a change
 
 Use JDK 17, Gradle 8.14.3, and Android SDK Platform 36. This directory contains
-its own Gradle settings, library, and preview. From the repository root, run
-the project's wrapper against this directory.
+its own Gradle settings, library, and preview. Run `just theme-preview` from
+the repository root. The equivalent Gradle command is available directly.
 
 ```sh
 ./android/gradlew -p android/theme :theme-preview:assembleDebug :theme-preview:lintDebug

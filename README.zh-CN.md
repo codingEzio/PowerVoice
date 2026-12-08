@@ -7,8 +7,8 @@ PowerVoice 可设置一加 Ace 5 的实体电源键长按动作，默认打开 C
 
 ## Android 应用
 
-在一加 Ace 5 安装本机构建的 PowerVoice APK。用已授权的 USB ADB 连接手机后，
-运行 `./bin/power-voice --serial DEVICE_SERIAL app-connect`。打开 PowerVoice，点「安装并启用」。
+用已授权的 USB ADB 连接一加 Ace 5，运行 `just redeploy` 构建并安装 PowerVoice。
+已有 APK 时可用 `just reinstall` 原位重装。需要使用快捷动作时，在 PowerVoice 里开启电源键快捷动作。
 在应用里可以切换和预览动作、调整长按时长和停用快捷动作。
 外观支持跟随系统、浅色、深色，以及青柠、蓝色主题。
 开启「边缘光效」后，按到长按门槛时光会从电源键一侧扩散，松手触发动作。首次开启需要允许显示在其他应用上层。

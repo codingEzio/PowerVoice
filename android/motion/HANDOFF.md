@@ -37,8 +37,8 @@ when testing device cadence.
 ## Check a change
 
 Use JDK 17, Gradle 8.14.3, and Android SDK Platform 36. This directory contains
-its own Gradle settings, library, and preview. From the repository root, run
-the project's wrapper against this directory.
+its own Gradle settings, library, and preview. Run `just motion-preview` from
+the repository root. The equivalent Gradle command is available directly.
 
 ```sh
 ./android/gradlew -p android/motion :motion-preview:assembleDebug :motion-preview:lintDebug
@@ -55,3 +55,6 @@ controls.
 For a model handoff, give it this directory and the project's Gradle wrapper,
 or use installed Gradle 8.14.3 from the copied directory. Ask for the timings
 and the playback, cancellation, and accessibility states checked.
+
+For cross-app verification on the Ace 5, `just redeploy` builds the production
+app and installs it in place. `just reinstall` uses the current built APK.
