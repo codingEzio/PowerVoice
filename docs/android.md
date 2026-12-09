@@ -77,8 +77,8 @@ For a source delivery, `just commit "message" path...` commits the named paths.
 
 **Edge light** is optional. Enable it in the app and follow the Android
 overlay permission prompt. When a held key reaches the minimum duration,
-PowerVoice requests the edge light. The effect starts on the power-button
-side and travels around the display.
+PowerVoice requests the edge light. The whole perimeter lights together,
+then a wave of color and brightness moves around it before fading.
 Release within the configured window to launch the chosen action.
 While the listener and edge light are enabled, a protected local stream keeps
 the renderer ready. The app warms the shader offscreen once per process. Action
