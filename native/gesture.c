@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "gesture.h"
 
-const struct hold_window default_hold_window = { .min_ms = 350, .max_ms = 2500 };
+const struct hold_window default_hold_window = { .min_ms = 280, .max_ms = 2500 };
 
 static int transition_order(enum key key, bool down)
 {

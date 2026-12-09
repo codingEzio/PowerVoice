@@ -109,7 +109,7 @@ cp "$root/device/action.sh" "$scratch/action.sh"
 cat > "$scratch/listener" <<'LISTENER'
 #!/bin/sh
 [ "$1" = "--hold" ] || exit 2
-printf '{"minHoldMs":350,"maxHoldMs":2500}\n'
+printf '{"minHoldMs":280,"maxHoldMs":2500}\n'
 LISTENER
 chmod 700 "$scratch/listener"
 
@@ -130,7 +130,7 @@ activity_json='{"action":"activity","target":"com.example.app/.Public$Activity"}
 wifi='{"action":"wifi-settings","target":null}'
 
 test "$(power_voice action)" = "$default"
-test "$(power_voice snapshot)" = '{"installed":true,"serviceVersion":5,"status":{"state":"stopped","desired":"disabled","guardPid":0,"listenerPid":0,"lastAction":"none"},"selection":{"action":"chatgpt","target":null},"hold":{"minHoldMs":350,"maxHoldMs":2500},"edgeFeedback":false}'
+test "$(power_voice snapshot)" = '{"installed":true,"serviceVersion":6,"status":{"state":"stopped","desired":"disabled","guardPid":0,"listenerPid":0,"lastAction":"none"},"selection":{"action":"chatgpt","target":null},"hold":{"minHoldMs":280,"maxHoldMs":2500},"edgeFeedback":false}'
 touch enabled
 dispatch
 assert_command 'cmd statusbar click-tile com.openai.chatgpt/com.openai.feature.voice.impl.quicktile.QuickTileService'

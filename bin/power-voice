@@ -21,7 +21,7 @@ Usage: power-voice --serial SERIAL COMMAND [ARGS]
   app-disconnect      Stop app control. Leave the physical shortcut in its current state
   hold                Show the saved hold window in milliseconds
   hold MIN_MS MAX_MS  Save a new window, effective on the next press
-  hold reset          Restore the default window (350–2500 ms)
+  hold reset          Restore the default window (280–2500 ms)
   action                    Show the saved action (default: chatgpt)
   action chatgpt             Open ChatGPT Voice
   action system-assistant    Open the ColorOS voice assistant

@@ -61,7 +61,7 @@ the key or prove that an assistant can answer.
 
 ## Adjust the hold duration
 
-The default window is **350–2500 ms**, inclusive. Releasing Power runs the
+The default window is **280–2500 ms**, inclusive. Releasing Power runs the
 selected action while the phone is awake and unlocked. A volume-key
 combination cancels the shortcut.
 

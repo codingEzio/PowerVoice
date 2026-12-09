@@ -153,7 +153,7 @@ case "$operation" in
         service_status=$(status)
         saved_action=$(sh ./action.sh configure)
         saved_hold=$(./listener --hold)
-        printf '{"installed":true,"serviceVersion":5,"status":%s,"selection":%s,"hold":%s,"edgeFeedback":%s}\n' \
+        printf '{"installed":true,"serviceVersion":6,"status":%s,"selection":%s,"hold":%s,"edgeFeedback":%s}\n' \
             "$service_status" "$saved_action" "$saved_hold" "$(edge_feedback_state)"
         exit
         ;;

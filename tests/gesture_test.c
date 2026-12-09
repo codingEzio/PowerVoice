@@ -36,8 +36,8 @@ int main(void)
     assert(!queued_hold(2000000, 2100000));
     assert(!queued_hold(900000, 1000000));
     assert(queued_hold(2000001, 2100000));
-    assert(!press(default_hold_window, 349999));
-    assert(press(default_hold_window, 350000));
+    assert(!press(default_hold_window, 279999));
+    assert(press(default_hold_window, 280000));
     assert(press(default_hold_window, 500000));
     assert(press(default_hold_window, 2500000));
     assert(!press(default_hold_window, 2500001));
@@ -50,7 +50,7 @@ int main(void)
     struct gesture gesture = {0};
     assert(feedback_deadline_us(&gesture) == 0);
     assert(!update_gesture(&gesture, POWER, true, 1000000, default_hold_window));
-    assert(feedback_deadline_us(&gesture) == 1350000);
+    assert(feedback_deadline_us(&gesture) == 1280000);
     assert(!update_gesture(&gesture, POWER, true, 1200000, custom));
     assert(update_gesture(&gesture, POWER, false, 1600000, custom));
     assert(!update_gesture(&gesture, POWER, true, 2000000, custom));

@@ -22,7 +22,7 @@ import java.util.zip.ZipFile;
 
 final class DeviceOperations {
     private static final String SUPPORTED_MODEL = "PKG110";
-    private static final int SERVICE_VERSION = 5;
+    private static final int SERVICE_VERSION = 6;
     private static final Path TEMP = Paths.get("/data/local/tmp");
     private static final Path DIRECTORY = TEMP.resolve("power-voice");
     private static final Path CONTROL = DIRECTORY.resolve("control.sh");
