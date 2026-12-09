@@ -3,12 +3,16 @@
     <string name="sample_action">ChatGPT Voice</string>
     <string name="sample_shortcut">Power-button shortcut</string>
     <string name="sample_edge">Edge light</string>
-    <string name="sample_hold">Hold duration · 350–2500 ms</string>
-    <string name="sample_last_action">Last hold · Launch requested</string>
+    <string name="sample_edge_preview">Toggle permission</string>
+    <string name="sample_hold">280–2500 ms</string>
+    <string name="sample_hold_caption">Cue at 280 ms · Default</string>
+    <string name="sample_last_action">Last · Launched</string>
     <string name="sample_ready">Listening</string>
     <string name="sample_paused">Paused</string>
     <string name="sample_failed">Status unavailable</string>
     <string name="sample_error_detail">Could not read the listener status.</string>
+    <string name="sample_permission_help">Allow PowerVoice to display over other apps for cross-app edge light.</string>
+    <string name="sample_grant">Settings</string>
     <string name="show_sample_error">Show error</string>
     <string name="clear_sample_error">Clear error</string>
 </resources>

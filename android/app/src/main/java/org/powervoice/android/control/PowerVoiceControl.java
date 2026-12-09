@@ -19,6 +19,7 @@ public interface PowerVoiceControl extends AutoCloseable {
     void setEnabled(boolean enabled);
     void setAction(DeviceSnapshot.Action action, String target);
     void setHold(long minimum, long maximum);
+    void resetHold();
     void setEdgeFeedback(boolean enabled);
     void preview();
     @Override void close();

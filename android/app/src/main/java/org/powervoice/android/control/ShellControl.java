@@ -60,6 +60,10 @@ public final class ShellControl implements PowerVoiceControl {
         execute("hold", fields);
     }
 
+    @Override public void resetHold() {
+        execute("reset-hold", Collections.emptyMap());
+    }
+
     @Override public void setEdgeFeedback(boolean enabled) {
         execute("feedback", Collections.singletonMap("enabled", enabled));
     }

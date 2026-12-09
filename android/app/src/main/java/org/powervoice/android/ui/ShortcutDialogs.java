@@ -27,6 +27,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 final class ShortcutDialogs implements AutoCloseable {
+
     private final Activity activity;
     private final PowerVoiceControl control;
     private final ExecutorService appLoader = Executors.newSingleThreadExecutor();
@@ -150,7 +151,11 @@ final class ShortcutDialogs implements AutoCloseable {
         maximum.setText(Long.toString(snapshot.maximumMs()));
         AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(R.string.duration)
                 .setMessage(R.string.duration_help).setView(form)
-                .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.save, null).show();
+                .setNeutralButton(R.string.reset_default,
+                        (window, choice) -> control.resetHold())
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.save, null)
+                .show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
             long min = readMillis(minimum);
             long max = readMillis(maximum);
@@ -174,12 +179,15 @@ final class ShortcutDialogs implements AutoCloseable {
     private LinearLayout form() {
         LinearLayout layout = new LinearLayout(activity);
         layout.setOrientation(LinearLayout.VERTICAL);
-        int horizontal = Math.round(activity.getResources().getDisplayMetrics().density * 24);
-        layout.setPadding(horizontal, 0, horizontal, 0);
+        float density = activity.getResources().getDisplayMetrics().density;
+        int horizontal = Math.round(density * 24);
+        int top = Math.round(density * 8);
+        layout.setPadding(horizontal, top, horizontal, 0);
         return layout;
     }
 
     private EditText input(LinearLayout form, int label, int type, int length) {
+        float density = activity.getResources().getDisplayMetrics().density;
         EditText input = new EditText(activity);
         input.setId(android.view.View.generateViewId());
         input.setInputType(type);
@@ -187,6 +195,7 @@ final class ShortcutDialogs implements AutoCloseable {
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(length)});
         TextView caption = new TextView(activity);
         caption.setText(label);
+        caption.setPadding(0, Math.round(density * 8), 0, 0);
         caption.setLabelFor(input.getId());
         form.addView(caption);
         form.addView(input);

@@ -5,18 +5,19 @@ spacing, shapes, and layout. Use [`preview/`](preview/) for sample states.
 
 | Change | Entry point |
 | --- | --- |
-| Color roles and button styles | [`appearance.xml`](src/main/res/values/appearance.xml) |
-| Type sizes, spacing, and panel composition | [`activity_powervoice.xml`](src/main/res/layout/activity_powervoice.xml) |
-| Shapes, ripples, and the app mark | [`drawable/`](src/main/res/drawable/) |
-| Theme choices and saved appearance | [`Appearance.java`](src/main/java/org/powervoice/android/theme/Appearance.java) |
+| Color roles, switches, and button styles | [`appearance.xml`](src/main/res/values/appearance.xml) |
+| Single-screen Bento panel composition | [`activity_powervoice.xml`](src/main/res/layout/activity_powervoice.xml) |
+| Shapes, pill switches, ripples, and the app mark | [`drawable/`](src/main/res/drawable/) |
+| Inline mode/palette controls and saved appearance | [`Appearance.java`](src/main/java/org/powervoice/android/theme/Appearance.java) |
 
 The real app and the theme preview mount `PowerVoicePanel` and the same XML.
-Keep the existing view IDs and their widget types so both can bind their labels
-and state. The app supplies all shortcut behavior. `Appearance.themeFor()`
-maps the system or selected mode to the chosen palette. Keep the saved
-`appearance` preference keys and existing value IDs when adding a palette.
-`pvPulseRim`, `pvPulseGlow`, and `pvPulseOutline` supply colors to the app's
-edge light. The motion library receives resolved colors from the host.
+`PowerVoicePanel.mount()` configures edge-to-edge system bars and wires the
+inline `System / Light / Dark` and `Lime / Blue / Amber` selectors directly on
+the single screen without a separate Appearance dialog. Keep the existing view
+IDs and their widget types so both hosts can bind their labels and state.
+`Appearance.themeFor()` maps the system or selected mode to the chosen palette
+using the saved `appearance` preferences (`mode` and `palette`). `pvPulseRim`,
+`pvPulseGlow`, and `pvPulseOutline` supply colors to the app's edge light.
 
 ## Check a change
 
@@ -32,9 +33,6 @@ Install `preview/build/outputs/apk/debug/theme-preview-debug.apk` from this dire
 as **PowerVoice Theme** on an Android 9 or later test device. The package is
 `org.powervoice.android.designpreview.theme`. The preview has its own appearance
 storage and needs no bridge, overlay grant, or listener. Compare the same sample
-under Light and Dark for both palettes. Use the switch and error buttons to
-check state contrast and a large font or narrow screen to check the layout.
-
-For a model handoff, give it this directory and the project's Gradle wrapper,
-or use installed Gradle 8.14.3 from the copied directory. Ask for the build
-result and the visual states checked.
+under Light and Dark across Lime, Blue, and Amber. Use the switches, permission
+toggle, and error buttons to check state contrast, and check a large font or
+narrow screen to verify the Bento layout.

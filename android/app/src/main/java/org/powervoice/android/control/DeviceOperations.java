@@ -46,6 +46,7 @@ final class DeviceOperations {
                     case "action" -> setAction(command.getString("action"), command.getString("target"));
                     case "hold" -> requireSuccess(control("hold", Long.toString(command.getLong("minimumMs")),
                             Long.toString(command.getLong("maximumMs"))));
+                    case "reset-hold" -> requireSuccess(control("hold", "reset"));
                     case "feedback" -> requireSuccess(control("feedback", command.getBoolean("enabled") ? "on" : "off"));
                     case "preview" -> requireSuccess(control("preview"));
                     default -> throw new IOException("Unknown PowerVoice operation.");

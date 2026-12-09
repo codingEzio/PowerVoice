@@ -2,6 +2,7 @@
 package org.powervoice.android.designpreview;
 
 import android.app.Activity;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
@@ -15,9 +16,13 @@ import org.powervoice.android.theme.R.id;
 
 public final class PreviewActivity extends Activity {
     private TextView status;
+    private View statusDot;
     private TextView error;
+    private View permissionCard;
     private Switch listening;
+    private Switch edge;
     private boolean showError;
+    private boolean missingPermission;
 
     @Override protected void onCreate(Bundle state) {
         setTheme(Appearance.themeFor(this));
@@ -26,10 +31,9 @@ public final class PreviewActivity extends Activity {
 
         TextView title = requireViewById(id.panel_title);
         title.setText(R.string.preview_app_name);
-        Button appearance = requireViewById(id.appearance);
-        appearance.setOnClickListener(view -> new Appearance(this).show());
 
         status = requireViewById(id.status);
+        statusDot = requireViewById(id.status_dot);
         TextView shortcut = requireViewById(id.shortcut);
         shortcut.setText(R.string.sample_action);
         error = requireViewById(id.error);
@@ -41,52 +45,78 @@ public final class PreviewActivity extends Activity {
             showError = true;
             render();
         });
-        primary.setVisibility(View.VISIBLE);
         Button secondary = requireViewById(id.preview);
         secondary.setText(R.string.clear_sample_error);
         secondary.setOnClickListener(view -> {
             showError = false;
             render();
         });
-        secondary.setVisibility(View.VISIBLE);
 
-        requireViewById(id.settings).setVisibility(View.VISIBLE);
         requireViewById(id.refresh).setVisibility(View.GONE);
         listening = requireViewById(id.enabled);
         listening.setText(R.string.sample_shortcut);
         listening.setChecked(state == null || state.getBoolean("listening"));
         listening.setOnCheckedChangeListener((button, checked) -> render());
+
         Button duration = requireViewById(id.duration);
         duration.setText(R.string.sample_hold);
         duration.setEnabled(false);
+        TextView durationCaption = requireViewById(id.duration_caption);
+        durationCaption.setText(R.string.sample_hold_caption);
+
         TextView lastAction = requireViewById(id.last_action);
         lastAction.setText(R.string.sample_last_action);
-        Switch edge = requireViewById(id.edge_feedback);
+
+        edge = requireViewById(id.edge_feedback);
         edge.setText(R.string.sample_edge);
         edge.setChecked(state == null || state.getBoolean("edge"));
+        edge.setOnCheckedChangeListener((button, checked) -> render());
+
+        Button edgePreview = requireViewById(id.edge_preview);
+        edgePreview.setText(R.string.sample_edge_preview);
+        edgePreview.setOnClickListener(view -> {
+            missingPermission = !missingPermission;
+            render();
+        });
+
+        permissionCard = requireViewById(id.permission_card);
+        TextView permissionText = requireViewById(id.permission_text);
+        permissionText.setText(R.string.sample_permission_help);
+        Button grant = requireViewById(id.grant_permission);
+        grant.setText(R.string.sample_grant);
+        grant.setOnClickListener(view -> {
+            missingPermission = false;
+            render();
+        });
+
         showError = state != null && state.getBoolean("error");
+        missingPermission = state != null && state.getBoolean("missingPermission");
         render();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        Switch edge = requireViewById(id.edge_feedback);
         state.putBoolean("listening", listening.isChecked());
         state.putBoolean("edge", edge.isChecked());
         state.putBoolean("error", showError);
+        state.putBoolean("missingPermission", missingPermission);
     }
 
     private void render() {
+        int color;
         if (showError) {
             status.setText(R.string.sample_failed);
-            status.setTextColor(Appearance.color(this, attr.pvError));
+            color = Appearance.color(this, attr.pvError);
         } else if (listening.isChecked()) {
             status.setText(R.string.sample_ready);
-            status.setTextColor(Appearance.color(this, attr.pvAccent));
+            color = Appearance.color(this, attr.pvAccent);
         } else {
             status.setText(R.string.sample_paused);
-            status.setTextColor(Appearance.color(this, attr.pvMuted));
+            color = Appearance.color(this, attr.pvMuted);
         }
+        status.setTextColor(color);
+        statusDot.setBackgroundTintList(ColorStateList.valueOf(color));
         error.setVisibility(showError ? View.VISIBLE : View.GONE);
+        permissionCard.setVisibility(edge.isChecked() && missingPermission ? View.VISIBLE : View.GONE);
     }
 }

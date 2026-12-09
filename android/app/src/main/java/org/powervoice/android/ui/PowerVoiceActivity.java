@@ -6,6 +6,8 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -28,29 +30,32 @@ import org.powervoice.android.ui.feedback.EdgeLightAppearance;
 
 public final class PowerVoiceActivity extends Activity implements PowerVoiceControl.Observer {
     private static final String AWAITING_OVERLAY_PERMISSION = "awaitingOverlayPermission";
+
     private PowerVoiceControl control;
     private ShortcutDialogs dialogs;
-    private PowerVoiceControl.Access access;
+    private PowerVoiceControl.Access access = PowerVoiceControl.Access.CONNECTING;
     private DeviceSnapshot snapshot;
     private boolean busy;
     private boolean awaitingOverlayPermission;
     private boolean enableFeedbackAfterRefresh;
+
     private TextView status;
+    private View statusDot;
     private TextView shortcut;
     private TextView detail;
     private TextView lastAction;
+    private TextView durationCaption;
     private TextView error;
+    private View permissionCard;
     private Button primary;
     private Button preview;
     private Button duration;
+    private Button edgePreview;
     private Button refresh;
-    private Button appearance;
-    private View settings;
     private Switch enabled;
     private Switch edgeFeedback;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
-        Appearance presentation = new Appearance(this);
         setTheme(Appearance.themeFor(this));
         super.onCreate(savedInstanceState);
         if (savedInstanceState != null) {
@@ -59,18 +64,26 @@ public final class PowerVoiceActivity extends Activity implements PowerVoiceCont
         PowerVoicePanel.mount(this);
 
         status = requireViewById(id.status);
+        statusDot = requireViewById(id.status_dot);
         shortcut = requireViewById(id.shortcut);
         detail = requireViewById(id.detail);
         lastAction = requireViewById(id.last_action);
+        durationCaption = requireViewById(id.duration_caption);
         error = requireViewById(id.error);
+        permissionCard = requireViewById(id.permission_card);
         primary = requireViewById(id.primary);
         preview = requireViewById(id.preview);
         duration = requireViewById(id.duration);
+        edgePreview = requireViewById(id.edge_preview);
         refresh = requireViewById(id.refresh);
-        appearance = requireViewById(id.appearance);
-        settings = requireViewById(id.settings);
         enabled = requireViewById(id.enabled);
         edgeFeedback = requireViewById(id.edge_feedback);
+
+        TextView permissionText = requireViewById(id.permission_text);
+        Button grantPermission = requireViewById(id.grant_permission);
+        permissionText.setText(R.string.edge_feedback_permission_banner);
+        grantPermission.setText(R.string.open_settings);
+        grantPermission.setOnClickListener(view -> requestOverlayPermission());
 
         status.setText(R.string.loading);
         shortcut.setText(R.string.power_hold);
@@ -79,15 +92,31 @@ public final class PowerVoiceActivity extends Activity implements PowerVoiceCont
         refresh.setText(R.string.refresh);
         enabled.setText(R.string.enable_powervoice);
         edgeFeedback.setText(R.string.edge_feedback);
+        edgePreview.setText(R.string.preview_edge_light);
 
         control = new ShellControl(getApplicationContext());
         dialogs = new ShortcutDialogs(this, control);
-        appearance.setOnClickListener(view -> presentation.show(R.string.preview_edge_light,
-                () -> EdgeLightPreview.show(this, EdgeLightAppearance.colors(this))));
+
         refresh.setOnClickListener(view -> control.refresh());
-        preview.setOnClickListener(view -> control.preview());
-        duration.setOnClickListener(view -> dialogs.editDuration(snapshot));
+        preview.setOnClickListener(view -> {
+            if (snapshot != null && snapshot.hasControls()) {
+                control.preview();
+            }
+        });
+        duration.setOnClickListener(view -> {
+            if (snapshot != null && snapshot.hasControls()) {
+                dialogs.editDuration(snapshot);
+            }
+        });
+        edgePreview.setOnClickListener(view -> {
+            EdgeLightPreview.cancel(this);
+            EdgeLightPreview.show(this, EdgeLightAppearance.colors(this));
+        });
         enabled.setOnClickListener(view -> {
+            if (snapshot == null || !snapshot.hasControls()) {
+                enabled.setChecked(false);
+                return;
+            }
             boolean requested = enabled.isChecked();
             enabled.setChecked(snapshot.enabled());
             if (requested) {
@@ -97,6 +126,10 @@ public final class PowerVoiceActivity extends Activity implements PowerVoiceCont
             }
         });
         edgeFeedback.setOnClickListener(view -> {
+            if (snapshot == null || !snapshot.hasControls()) {
+                edgeFeedback.setChecked(false);
+                return;
+            }
             boolean requested = edgeFeedback.isChecked();
             edgeFeedback.setChecked(snapshot.edgeFeedback());
             if (requested && !Settings.canDrawOverlays(this)) {
@@ -105,6 +138,7 @@ public final class PowerVoiceActivity extends Activity implements PowerVoiceCont
                 control.setEdgeFeedback(requested);
             }
         });
+        render();
         control.open(this);
     }
 
@@ -117,6 +151,7 @@ public final class PowerVoiceActivity extends Activity implements PowerVoiceCont
         if (control != null) {
             control.refresh();
         }
+        render();
     }
 
     @Override protected void onSaveInstanceState(Bundle destination) {
@@ -161,49 +196,58 @@ public final class PowerVoiceActivity extends Activity implements PowerVoiceCont
     }
 
     private void render() {
-        refresh.setEnabled(!busy);
-        appearance.setEnabled(!busy);
-        primary.setEnabled(!busy);
-        preview.setEnabled(!busy);
-        duration.setEnabled(!busy);
-        enabled.setEnabled(!busy);
-        edgeFeedback.setEnabled(!busy);
         boolean hasControls = snapshot != null && snapshot.hasControls();
-        setVisible(settings, hasControls);
-        setVisible(preview, hasControls);
-        status.setTextColor(Appearance.color(this, attr.pvMuted));
+        setInteractive(refresh, !busy);
+        setInteractive(edgePreview, true);
+        setInteractive(preview, hasControls && !busy);
+        setInteractive(duration, hasControls && !busy);
+        setInteractive(enabled, hasControls && !busy);
+        setInteractive(edgeFeedback, hasControls && !busy);
 
         if (hasControls) {
             renderShortcut();
         } else {
+            enabled.setChecked(false);
+            edgeFeedback.setChecked(false);
+            lastAction.setText("");
+            duration.setText(R.string.duration_unknown);
+            durationCaption.setText("");
+            setVisible(permissionCard, false);
             StatusTransition.show(shortcut, getText(R.string.power_hold));
             renderSetup();
         }
     }
 
     private void renderSetup() {
+        int muted = Appearance.color(this, attr.pvMuted);
+        int alert = Appearance.color(this, attr.pvError);
         switch (access) {
             case UNAVAILABLE -> {
+                applyStatusTone(alert);
                 showStatus(R.string.access_unavailable, R.string.access_unavailable_help);
-                setVisible(primary, false);
+                showPrimary(R.string.refresh, !busy, () -> control.refresh());
             }
             case CONNECTING -> {
+                applyStatusTone(muted);
                 showStatus(R.string.connecting, 0);
-                setVisible(primary, false);
+                showPrimary(R.string.refresh, false, () -> control.refresh());
             }
             case CONNECTED -> {
                 if (snapshot == null) {
+                    applyStatusTone(muted);
                     showStatus(R.string.loading, 0);
-                    setVisible(primary, false);
+                    showPrimary(R.string.refresh, false, () -> control.refresh());
                 } else if (!snapshot.supported()) {
+                    applyStatusTone(alert);
                     showStatus(R.string.unsupported_device, R.string.unsupported_help);
-                    setVisible(primary, false);
+                    showPrimary(R.string.refresh, !busy, () -> control.refresh());
                 } else {
                     boolean update = snapshot.needsUpdate();
                     int title = update ? R.string.needs_update : R.string.not_installed;
                     int action = update ? R.string.update_listener : R.string.install_listener;
+                    applyStatusTone(muted);
                     showStatus(title, R.string.install_detail);
-                    showPrimary(action, () -> confirmEnable(action, control::install));
+                    showPrimary(action, !busy, () -> confirmEnable(action, control::install));
                 }
             }
         }
@@ -217,29 +261,36 @@ public final class PowerVoiceActivity extends Activity implements PowerVoiceCont
             case "failed" -> R.string.failed;
             default -> R.string.stopped;
         };
-        boolean shouldRestart = snapshot.enabled() && ("failed".equals(snapshot.state()) || "stopped".equals(snapshot.state()));
+        boolean shouldRestart = snapshot.enabled()
+                && ("failed".equals(snapshot.state()) || "stopped".equals(snapshot.state()));
+        int statusColor = Appearance.color(this, attr.pvMuted);
         if (label == R.string.running) {
-            status.setTextColor(Appearance.color(this, attr.pvAccent));
+            statusColor = Appearance.color(this, attr.pvAccent);
         } else if (label == R.string.failed) {
-            status.setTextColor(Appearance.color(this, attr.pvError));
+            statusColor = Appearance.color(this, attr.pvError);
         }
+        applyStatusTone(statusColor);
         StatusTransition.show(status, getText(label));
+
         CharSequence title = snapshot.action() == DeviceSnapshot.Action.APP
                 ? appLabel(snapshot.target()) : getText(ShortcutDialogs.actionLabel(snapshot.action()));
         StatusTransition.show(shortcut, title);
-        String target = snapshot.target();
+
         if (shouldRestart) {
-            showDetail(getText(R.string.restart_help));
-            showPrimary(R.string.restart_listener, () -> control.setEnabled(true));
+            showDetail(getText(R.string.restart_help), false);
+            showPrimary(R.string.restart_listener, !busy, () -> control.setEnabled(true));
         } else {
-            showDetail(target);
-            showPrimary(R.string.change_action, () -> dialogs.chooseAction(snapshot));
+            showDetail(snapshot.target(), true);
+            showPrimary(R.string.change_action, !busy, () -> dialogs.chooseAction(snapshot));
         }
+
         enabled.setChecked(snapshot.enabled());
         edgeFeedback.setChecked(snapshot.edgeFeedback());
         boolean needsOverlayPermission = snapshot.edgeFeedback() && !Settings.canDrawOverlays(this);
-        edgeFeedback.setText(needsOverlayPermission ? R.string.edge_feedback_needs_permission : R.string.edge_feedback);
-        duration.setText(getString(R.string.duration_value, snapshot.minimumMs(), snapshot.maximumMs()));
+        setVisible(permissionCard, needsOverlayPermission);
+
+        duration.setText(getString(R.string.duration_range, snapshot.minimumMs(), snapshot.maximumMs()));
+        durationCaption.setText(getString(R.string.duration_cue_edit, snapshot.minimumMs()));
         lastAction.setText(switch (snapshot.lastAction()) {
             case "dispatched" -> R.string.last_dispatched;
             case "skipped_or_failed" -> R.string.last_skipped;
@@ -247,20 +298,31 @@ public final class PowerVoiceActivity extends Activity implements PowerVoiceCont
         });
     }
 
-    private void showStatus(int title, int description) {
-        StatusTransition.show(status, getText(title));
-        showDetail(description == 0 ? "" : getText(description));
+    private void applyStatusTone(int color) {
+        status.setTextColor(color);
+        statusDot.setBackgroundTintList(ColorStateList.valueOf(color));
     }
 
-    private void showDetail(CharSequence value) {
+    private void showStatus(int title, int description) {
+        StatusTransition.show(status, getText(title));
+        showDetail(description == 0 ? "" : getText(description), false);
+    }
+
+    private void showDetail(CharSequence value, boolean monospace) {
+        detail.setTypeface(monospace ? Typeface.MONOSPACE : Typeface.DEFAULT);
         detail.setText(value);
         setVisible(detail, value.length() > 0);
     }
 
-    private void showPrimary(int label, Runnable operation) {
+    private void showPrimary(int label, boolean interactive, Runnable operation) {
         primary.setText(label);
         primary.setOnClickListener(view -> operation.run());
-        setVisible(primary, true);
+        setInteractive(primary, interactive);
+    }
+
+    private static void setInteractive(View view, boolean interactive) {
+        view.setEnabled(interactive);
+        view.setAlpha(interactive ? 1f : 0.46f);
     }
 
     private void confirmEnable(int label, Runnable operation) {
@@ -272,7 +334,7 @@ public final class PowerVoiceActivity extends Activity implements PowerVoiceCont
     }
 
     private void requestOverlayPermission() {
-        new AlertDialog.Builder(this).setTitle(R.string.edge_feedback)
+        new AlertDialog.Builder(this).setTitle(org.powervoice.android.theme.R.string.section_edge)
                 .setMessage(R.string.edge_feedback_permission_help)
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.open_settings, (dialog, choice) -> {

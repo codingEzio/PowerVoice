@@ -3,12 +3,16 @@
     <string name="sample_action">ChatGPT 语音</string>
     <string name="sample_shortcut">电源键快捷动作</string>
     <string name="sample_edge">边缘光效</string>
-    <string name="sample_hold">长按时长 · 350–2500 毫秒</string>
-    <string name="sample_last_action">上次长按 · 已请求启动</string>
+    <string name="sample_edge_preview">切换权限提示</string>
+    <string name="sample_hold">280–2500 毫秒</string>
+    <string name="sample_hold_caption">280 毫秒起亮 · 默认</string>
+    <string name="sample_last_action">上次 · 已启动</string>
     <string name="sample_ready">监听中</string>
     <string name="sample_paused">已暂停</string>
     <string name="sample_failed">无法读取状态</string>
     <string name="sample_error_detail">未能读取监听器状态。</string>
+    <string name="sample_permission_help">允许 PowerVoice 显示在其他应用上层以展示跨应用光效。</string>
+    <string name="sample_grant">去开启</string>
     <string name="show_sample_error">显示错误</string>
     <string name="clear_sample_error">清除错误</string>
 </resources>
