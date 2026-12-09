@@ -1,8 +1,28 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp" android:height="48dp"
-    android:viewportWidth="48" android:viewportHeight="48">
-    <path android:fillColor="#141716"
-        android:pathData="M12,0L36,0Q48,0 48,12L48,36Q48,48 36,48L12,48Q0,48 0,36L0,12Q0,0 12,0Z" />
-    <path android:strokeColor="#C5F55B" android:strokeWidth="3.4" android:strokeLineCap="round"
-        android:pathData="M24,10L24,23M17,15A12,12 0,1 0,31 15" />
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Tactile obsidian chassis -->
+    <path
+        android:fillColor="#111612"
+        android:pathData="M13,0L35,0Q48,0 48,13L48,35Q48,48 35,48L13,48Q0,48 0,35L0,13Q0,0 13,0Z" />
+    <!-- Illuminated perimeter edge-light frame with side power-key gap -->
+    <path
+        android:strokeColor="#C6F65D"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.5"
+        android:pathData="M40.5,14.5L40.5,13.5Q40.5,7.5 34.5,7.5L13.5,7.5Q7.5,7.5 7.5,13.5L7.5,34.5Q7.5,40.5 13.5,40.5L34.5,40.5Q40.5,40.5 40.5,34.5L40.5,30.5" />
+    <!-- Physical right-edge power keycap -->
+    <path
+        android:strokeColor="#EEF3EA"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.6"
+        android:pathData="M41.2,19L41.2,26" />
+    <!-- Calibrated voice waveform triad -->
+    <path
+        android:strokeColor="#C6F65D"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.1"
+        android:pathData="M18,20.5L18,27.5M24,15.5L24,32.5M30,19L30,29" />
 </vector>

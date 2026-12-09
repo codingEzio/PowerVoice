@@ -1,0 +1,17 @@
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true">
+        <shape>
+            <solid android:color="?attr/pvAccent" />
+            <corners android:radius="999dp" />
+            <size android:width="48dp" android:height="28dp" />
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <solid android:color="?attr/pvSurfaceAlt" />
+            <stroke android:width="1.5dp" android:color="?attr/pvOutline" />
+            <corners android:radius="999dp" />
+            <size android:width="48dp" android:height="28dp" />
+        </shape>
+    </item>
+</selector>

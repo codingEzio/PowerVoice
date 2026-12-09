@@ -9,6 +9,11 @@
     <string name="mode_dark">Dark</string>
     <string name="palette_lime">Lime</string>
     <string name="palette_blue">Blue</string>
+    <string name="palette_amber">Amber</string>
     <string name="appearance_cancel">Cancel</string>
     <string name="appearance_close">Close</string>
+    <string name="section_action">Target action</string>
+    <string name="section_hold">Hold window</string>
+    <string name="section_edge">Edge light</string>
+    <string name="section_appearance">Appearance</string>
 </resources>

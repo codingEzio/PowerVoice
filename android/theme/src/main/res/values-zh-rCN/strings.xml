@@ -9,6 +9,11 @@
     <string name="mode_dark">深色</string>
     <string name="palette_lime">青柠</string>
     <string name="palette_blue">蓝色</string>
+    <string name="palette_amber">琥珀</string>
     <string name="appearance_cancel">取消</string>
     <string name="appearance_close">关闭</string>
+    <string name="section_action">触发动作</string>
+    <string name="section_hold">长按窗口</string>
+    <string name="section_edge">边缘光效</string>
+    <string name="section_appearance">界面外观</string>
 </resources>
