@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Base duration before Android applies the system animator scale. -->
-    <integer name="edge_light_duration_ms">2200</integer>
+    <integer name="edge_light_duration_ms">2600</integer>
 </resources>

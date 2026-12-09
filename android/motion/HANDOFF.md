@@ -18,9 +18,11 @@ completion once on finish, cancel, or detach so the host can remove the view.
 presentation. The app owns gesture timing, overlay permission, window policy,
 and action launch. A renderer can be replaced behind this view contract.
 
-The edge response lights the full perimeter and all four rounded corners on the
-first frame, glides one poised color-and-luminance wave around the ring, and
-dissolves smoothly. The base duration is 2.2 seconds.
+The edge response lights all four sides and rounded corners sharply on the
+first visible frame when a hold is recognized, evolves continuously around the
+ring with a layered color-and-luminance glide, and retracts cleanly into the
+bezel as it finishes. The base duration is 2.6 seconds and stays independent of
+gesture recognition timing.
 The renderer follows the system's animation scale.
 On API 33+, `EdgeLightView` uses a hardware-accelerated AGSL `RuntimeShader`
 that tracks `WindowInsets` rounded corners and clips out the screen interior;

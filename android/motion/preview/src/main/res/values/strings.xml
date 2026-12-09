@@ -6,4 +6,6 @@
     <string name="sample_listening">Listening</string>
     <string name="sample_paused">Paused</string>
     <string name="dark_backdrop">Dark background</string>
+    <string name="cadence_idle">Frame pacing · play to sample</string>
+    <string name="cadence_summary">Frame pacing · %1$.2f ms median (%2$d Hz · n=%3$d)</string>
 </resources>

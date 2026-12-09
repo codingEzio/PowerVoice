@@ -8,6 +8,10 @@ public final class EdgeLightPreview {
     private EdgeLightPreview() {}
 
     public static void show(Activity activity, EdgeLightView.Colors colors) {
+        show(activity, colors, null);
+    }
+
+    public static void show(Activity activity, EdgeLightView.Colors colors, Runnable completion) {
         FrameLayout content = activity.findViewById(android.R.id.content);
         if (content.findViewWithTag(EdgeLightPreview.class) != null) {
             return;
@@ -17,7 +21,12 @@ public final class EdgeLightPreview {
         pulse.setAlpha(EdgeLightView.DEFAULT_OPACITY);
         content.addView(pulse, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        pulse.play(() -> content.removeView(pulse));
+        pulse.play(() -> {
+            content.removeView(pulse);
+            if (completion != null) {
+                completion.run();
+            }
+        });
     }
 
     public static void cancel(Activity activity) {

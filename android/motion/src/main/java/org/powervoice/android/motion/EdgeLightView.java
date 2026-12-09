@@ -31,14 +31,15 @@ public final class EdgeLightView extends View {
     private static final long STATIC_DURATION_MS = 260;
     private static final float POWER_SIDE_POSITION = 0.43f;
 
-    // Immediate full-perimeter ignition, unhurried color-and-luminance glide, soft dissolve.
-    private static final float IGNITION_END = 0.042f;
-    private static final float SWEEP_END = 0.84f;
-    private static final float FADE_START = 0.65f;
+    // Sharp frame-1 full-perimeter recognition, continuous orbital & bilateral glide, clean finish.
+    private static final float IGNITION_END = 0.032f;
+    private static final float SNAP_END = 0.068f;
+    private static final float SWEEP_END = 0.88f;
+    private static final float FADE_START = 0.66f;
 
-    private static final float EDGE_INSET_DP = 3.5f;
+    private static final float EDGE_INSET_DP = 3.4f;
     private static final float FALLBACK_CORNER_DP = 28f;
-    private static final float MAX_INWARD_DP = 44f;
+    private static final float MAX_INWARD_DP = 42f;
 
     private static final String EDGE_AGSL = ""
             + "uniform float2 uSize;\n"
@@ -48,11 +49,13 @@ public final class EdgeLightView extends View {
             + "uniform float uAnchorY;\n"
             + "uniform float uWavePos;\n"
             + "uniform float uWaveStrength;\n"
-            + "uniform float uPhase;\n"
+            + "uniform float uOrbit;\n"
+            + "uniform float uChromaMix;\n"
             + "uniform float uGlowAlpha;\n"
             + "uniform float uCoreAlpha;\n"
+            + "uniform float uSnap;\n"
             + "uniform float uFlare;\n"
-            + "uniform float uFadeExpand;\n"
+            + "uniform float uRetract;\n"
             + "layout(color) uniform half4 uRim;\n"
             + "layout(color) uniform half4 uGlow;\n"
             + "layout(color) uniform half4 uOutline;\n"
@@ -73,10 +76,10 @@ public final class EdgeLightView extends View {
             + "\n"
             + "    float dIn = max(0.0, -sdf) / uDensity;\n"
             + "    float dOut = max(0.0, sdf) / uDensity;\n"
-            + "    if (dIn >= 44.0 || dOut >= 7.5) {\n"
+            + "    if (dIn >= 42.0 || dOut >= 7.0) {\n"
             + "        return half4(0.0);\n"
             + "    }\n"
-            + "    float radialFade = smoothstep(44.0, 10.0, dIn) * smoothstep(7.5, 1.2, dOut);\n"
+            + "    float radialFade = smoothstep(42.0, 9.0, dIn) * smoothstep(7.0, 1.1, dOut);\n"
             + "\n"
             + "    float bx = inner.x;\n"
             + "    float by = inner.y;\n"
@@ -116,51 +119,56 @@ public final class EdgeLightView extends View {
             + "    float theta = s * TWO_PI;\n"
             + "    float symPos = 0.5 - 0.5 * cos(theta);\n"
             + "\n"
-            + "    float waveDelta = (symPos - uWavePos) / 0.44;\n"
+            + "    float waveDelta = (symPos - uWavePos) / 0.46;\n"
             + "    float waveCrest = exp(-(waveDelta * waveDelta)) * uWaveStrength;\n"
-            + "    float ignitionGlow = exp(-(symPos / 0.065)) * uFlare;\n"
+            + "    float ignitionGlow = exp(-(symPos / 0.062)) * uFlare;\n"
             + "\n"
-            + "    float breath = 0.5 + 0.5 * cos(theta * 2.0 - uPhase * 1.75);\n"
-            + "    float energy = clamp(0.28 * breath + 0.72 * waveCrest + 0.36 * ignitionGlow, 0.0, 1.20);\n"
+            + "    float breath = 0.5 + 0.5 * cos(theta * 2.0 - uOrbit * 3.85);\n"
+            + "    float energy = clamp(0.28 * breath + 0.72 * waveCrest + 0.34 * ignitionGlow + 0.16 * uSnap, 0.0, 1.22);\n"
             + "\n"
             + "    float dAbs = abs(sdf) / uDensity;\n"
-            + "    float dCushion = dIn * 0.72 + dOut * 1.15;\n"
-            + "    float cushion = exp(-(dCushion * dCushion) / (30.0 + 14.0 * energy)) * (0.80 + 0.10 * waveCrest) * radialFade * uGlowAlpha;\n"
+            + "    float dCushion = dIn * 0.72 + dOut * 1.14;\n"
+            + "    float cushion = exp(-(dCushion * dCushion) / (30.0 + 13.0 * energy - 7.0 * uRetract))\n"
+            + "            * (0.82 + 0.10 * waveCrest) * radialFade * uGlowAlpha;\n"
             + "\n"
-            + "    float dAurora = dIn * 0.86 + dOut * 2.6;\n"
-            + "    float auroraWidth = 10.0 + 10.0 * energy + 8.0 * uFadeExpand;\n"
-            + "    float aurora = exp(-dAurora / auroraWidth) * (0.38 + 0.34 * energy) * radialFade * uGlowAlpha;\n"
+            + "    float dAurora = dIn * 0.88 + dOut * 2.6;\n"
+            + "    float auroraWidth = max(4.2, 9.4 + 10.2 * energy - 4.0 * uRetract);\n"
+            + "    float aurora = exp(-dAurora / auroraWidth) * (0.36 + 0.34 * energy) * radialFade * uGlowAlpha;\n"
             + "\n"
-            + "    float dBand = dIn * 0.92 + dOut * 1.75;\n"
-            + "    float bandWidth = 3.8 + 2.2 * energy;\n"
+            + "    float dBand = dIn * 0.92 + dOut * 1.72;\n"
+            + "    float bandWidth = max(2.2, 3.8 + 2.2 * energy - 1.1 * uRetract);\n"
             + "    float bandRatio = dBand / bandWidth;\n"
             + "    float band = exp(-(bandRatio * bandRatio)) * (0.86 + 0.20 * waveCrest + 0.14 * breath) * radialFade * uGlowAlpha;\n"
             + "\n"
-            + "    float spineRatio = (dIn - (2.2 + 2.4 * waveCrest)) / (1.9 + 0.9 * breath);\n"
+            + "    float spineCenter = (2.1 + 2.2 * waveCrest) * (1.0 - 0.35 * uRetract);\n"
+            + "    float spineRatio = (dIn - spineCenter) / (1.85 + 0.85 * breath);\n"
             + "    float ribbonSpine = exp(-(spineRatio * spineRatio)) * (0.28 + 0.38 * waveCrest) * radialFade * uGlowAlpha;\n"
             + "\n"
-            + "    float coreWidth = 1.25 + 0.48 * waveCrest + 0.50 * ignitionGlow;\n"
-            + "    float coreRatio = dAbs / coreWidth;\n"
-            + "    float core = exp(-(coreRatio * coreRatio)) * (0.90 + 0.24 * waveCrest + 0.30 * ignitionGlow) * radialFade * uCoreAlpha;\n"
+            + "    float coreWidth = 1.24 + 0.44 * waveCrest + 0.42 * ignitionGlow + 0.28 * uSnap - 0.24 * uRetract;\n"
+            + "    float coreRatio = dAbs / max(0.75, coreWidth);\n"
+            + "    float core = exp(-(coreRatio * coreRatio))\n"
+            + "            * (0.92 + 0.22 * waveCrest + 0.26 * ignitionGlow + 0.18 * uSnap) * radialFade * uCoreAlpha;\n"
             + "\n"
-            + "    float travelAngle = theta - uPhase * 1.65 + dIn * 0.020 + waveCrest * 0.42;\n"
+            + "    float travelAngle = theta - uOrbit * 3.70 + dIn * 0.020 + waveCrest * 0.40;\n"
             + "    float c1 = 0.5 + 0.5 * cos(travelAngle);\n"
             + "    float c2 = 0.5 + 0.5 * sin(travelAngle);\n"
             + "    half3 pairA = mix(uHarmonicB.rgb, uGlow.rgb, half(c1));\n"
             + "    half3 pairB = mix(uHarmonicA.rgb, uHarmonicC.rgb, half(c1));\n"
-            + "    half3 spectral = mix(pairA, pairB, half(c2));\n"
-            + "    half3 ribbonColor = mix(spectral, uRim.rgb, half(clamp(0.16 + 0.40 * waveCrest + 0.26 * ribbonSpine + 0.22 * ignitionGlow, 0.0, 0.74)));\n"
+            + "    half3 harmonicColor = mix(pairA, pairB, half(c2));\n"
+            + "    half3 spectral = mix(uGlow.rgb, harmonicColor, half(uChromaMix));\n"
+            + "    float rimBlend = clamp(0.16 + 0.38 * waveCrest + 0.24 * ribbonSpine + 0.22 * ignitionGlow + 0.20 * uSnap, 0.0, 0.76);\n"
+            + "    half3 ribbonColor = mix(spectral, uRim.rgb, half(rimBlend));\n"
             + "\n"
             + "    float a0 = clamp(cushion, 0.0, 1.0);\n"
             + "    half3 pm = uOutline.rgb * half(a0);\n"
             + "    float alpha = a0;\n"
             + "\n"
-            + "    float aLight = clamp(aurora * 0.74 + band * 0.86 + ribbonSpine * 0.90, 0.0, 0.92);\n"
+            + "    float aLight = clamp(aurora * 0.74 + band * 0.86 + ribbonSpine * 0.88, 0.0, 0.92);\n"
             + "    pm = ribbonColor * half(aLight) + pm * half(1.0 - aLight);\n"
             + "    alpha = aLight + alpha * (1.0 - aLight);\n"
             + "\n"
             + "    float aCore = clamp(core, 0.0, 1.0);\n"
-            + "    half3 hotCore = mix(uRim.rgb, half3(1.0), half(0.14 + 0.28 * waveCrest + 0.22 * ignitionGlow));\n"
+            + "    half3 hotCore = mix(uRim.rgb, half3(1.0), half(clamp(0.14 + 0.26 * waveCrest + 0.20 * ignitionGlow + 0.22 * uSnap, 0.0, 0.68)));\n"
             + "    pm = hotCore * half(aCore) + pm * half(1.0 - aCore);\n"
             + "    alpha = aCore + alpha * (1.0 - aCore);\n"
             + "\n"
@@ -202,9 +210,11 @@ public final class EdgeLightView extends View {
         rim = opaque(colors.rim());
         glow = opaque(colors.glow());
         outline = opaque(colors.outline());
-        harmonicA = shiftHarmony(glow, 56f, 0.88f, 0.90f, 195f);
-        harmonicB = shiftHarmony(glow, -42f, 0.86f, 0.92f, 250f);
-        harmonicC = shiftHarmony(glow, 112f, 0.84f, 0.88f, 310f);
+
+        int[] harmonics = deriveHarmonics(glow);
+        harmonicA = harmonics[0];
+        harmonicB = harmonics[1];
+        harmonicC = harmonics[2];
 
         edgeInset = EDGE_INSET_DP * density;
         cornerRadius = FALLBACK_CORNER_DP * density;
@@ -257,6 +267,8 @@ public final class EdgeLightView extends View {
         updateRoundedCorners(getRootWindowInsets());
         if (finished != null && !started) {
             startPulse();
+        } else if (started && !staticMode) {
+            requestDisplayFrameRate();
         }
     }
 
@@ -307,12 +319,13 @@ public final class EdgeLightView extends View {
         started = true;
         if (!ValueAnimator.areAnimatorsEnabled()) {
             staticMode = true;
-            progress = 0.16f;
+            progress = 0.22f;
             invalidate();
             postDelayed(finishStatic, STATIC_DURATION_MS);
             return;
         }
         staticMode = false;
+        progress = 0f;
         requestDisplayFrameRate();
         motion = ValueAnimator.ofFloat(0f, 1f);
         motion.setDuration(getResources().getInteger(R.integer.edge_light_duration_ms));
@@ -332,7 +345,10 @@ public final class EdgeLightView extends View {
 
     private void requestDisplayFrameRate() {
         if (Build.VERSION.SDK_INT >= 35) {
-            setRequestedFrameRate(preferredFrameRate(getDisplay()));
+            float rate = preferredFrameRate(getDisplay());
+            if (rate > 0f) {
+                setRequestedFrameRate(rate);
+            }
         }
     }
 
@@ -450,41 +466,47 @@ public final class EdgeLightView extends View {
         }
 
         float p = clamp01(progress);
-        float sweepU = staticMode ? 0.38f : clamp01(p / SWEEP_END);
-        // Sine ease-in-out lets the wave unfurl gently from poise and settle softly before fading.
-        float sweepCurve = cosineEase(sweepU);
-        float wavePos = -0.04f + 1.08f * sweepCurve;
+        float sweepU = staticMode ? 0.40f : clamp01(p / SWEEP_END);
+        float wavePos = -0.06f + 1.28f * cosineEase(sweepU);
         float waveStrength = staticMode
-                ? 0.65f
-                : (0.85f + 0.15f * easeOutCubic(clamp01(p / IGNITION_END)))
-                        * (1f - 0.50f * cosineEase(clamp01((p - 0.62f) / 0.36f)));
+                ? 0.68f
+                : (0.88f + 0.12f * easeOutCubic(clamp01(p / IGNITION_END)))
+                        * (1f - 0.46f * cosineEase(clamp01((p - 0.60f) / 0.38f)));
 
+        // First visible frame lights all sides and corners sharply at 92% and locks to 100%.
         float ignitionAlpha = staticMode
                 ? 1f
-                : 0.86f + 0.14f * easeOutCubic(clamp01(p / IGNITION_END));
+                : 0.92f + 0.08f * easeOutCubic(clamp01(p / IGNITION_END));
+        float snap = staticMode ? 0.25f : 1f - easeOutCubic(clamp01(p / SNAP_END));
 
         float fadeU = staticMode ? 0f : clamp01((p - FADE_START) / (1f - FADE_START));
-        float fadeSmooth = cosineEase(fadeU);
-        float fade = 1f - fadeSmooth;
+        float retract = quinticEase(fadeU);
+        float fade = 1f - retract;
 
         float glowAlpha = ignitionAlpha * fade;
-        float coreAlpha = ignitionAlpha * (float) Math.pow(Math.max(0f, fade), 1.32);
+        float coreAlpha = ignitionAlpha * fade * (1f - 0.18f * retract);
 
-        float flareIn = staticMode ? 1f : 0.82f + 0.18f * easeOutCubic(clamp01(p / 0.040f));
-        float flareOut = staticMode ? 0.50f : 1f - cosineEase(clamp01((p - 0.06f) / 0.32f));
+        float flareIn = staticMode ? 1f : 0.90f + 0.10f * easeOutCubic(clamp01(p / IGNITION_END));
+        float flareOut = staticMode ? 0.45f : 1f - cosineEase(clamp01((p - 0.04f) / 0.28f));
         float flare = flareIn * flareOut * fade;
-        float phase = staticMode ? 0.30f : (0.30f * p + 0.70f * cosineEase(p));
+
+        // Continuous monotonic orbital glide from first frame through the final dissolve.
+        float orbit = staticMode ? 0.30f : (p - 0.24f * p * p) / 0.76f;
+        float chromaMix = staticMode
+                ? 0.82f
+                : 0.58f + 0.42f * (float) Math.sin(Math.PI * clamp01(p / 0.86f));
 
         if (agslShader != null && Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated()) {
-            drawAgsl(canvas, width, height, wavePos, waveStrength, phase, glowAlpha, coreAlpha,
-                    flare, fadeSmooth);
+            drawAgsl(canvas, width, height, wavePos, waveStrength, orbit, chromaMix,
+                    glowAlpha, coreAlpha, snap, flare, retract);
             return;
         }
-        drawFallback(canvas, width, height, glowAlpha, coreAlpha, flare, phase);
+        drawFallback(canvas, width, height, glowAlpha, coreAlpha, flare, orbit);
     }
 
     private void drawAgsl(Canvas canvas, int width, int height, float wavePos, float waveStrength,
-            float phase, float glowAlpha, float coreAlpha, float flare, float fadeExpand) {
+            float orbit, float chromaMix, float glowAlpha, float coreAlpha, float snap,
+            float flare, float retract) {
         if (Build.VERSION.SDK_INT < 33) {
             return;
         }
@@ -495,11 +517,13 @@ public final class EdgeLightView extends View {
         agslShader.setFloatUniform("uAnchorY", anchorY);
         agslShader.setFloatUniform("uWavePos", wavePos);
         agslShader.setFloatUniform("uWaveStrength", waveStrength);
-        agslShader.setFloatUniform("uPhase", phase);
+        agslShader.setFloatUniform("uOrbit", orbit);
+        agslShader.setFloatUniform("uChromaMix", chromaMix);
         agslShader.setFloatUniform("uGlowAlpha", glowAlpha);
         agslShader.setFloatUniform("uCoreAlpha", coreAlpha);
+        agslShader.setFloatUniform("uSnap", snap);
         agslShader.setFloatUniform("uFlare", flare);
-        agslShader.setFloatUniform("uFadeExpand", fadeExpand);
+        agslShader.setFloatUniform("uRetract", retract);
 
         float innerLeft = clipMargin;
         float innerTop = clipMargin;
@@ -516,29 +540,29 @@ public final class EdgeLightView extends View {
     }
 
     private void drawFallback(Canvas canvas, int width, int height,
-            float glowAlpha, float coreAlpha, float flare, float phase) {
+            float glowAlpha, float coreAlpha, float flare, float orbit) {
         if (perimeter.isEmpty()) {
             return;
         }
 
         if (fallbackSweep != null) {
-            sweepMatrix.setRotate(phase * 115f, width * 0.52f, anchorY);
+            sweepMatrix.setRotate(orbit * 212f, width * 0.52f, anchorY);
             fallbackSweep.setLocalMatrix(sweepMatrix);
         }
 
         fallbackPaint.setShader(null);
-        stroke(canvas, outline, 12f, glowAlpha * 0.58f);
+        stroke(canvas, outline, 12f, glowAlpha * 0.62f);
 
         fallbackPaint.setShader(fallbackSweep);
-        stroke(canvas, Color.WHITE, 28f, glowAlpha * 0.24f);
-        stroke(canvas, Color.WHITE, 16f, glowAlpha * 0.44f);
-        stroke(canvas, Color.WHITE, 8f, glowAlpha * 0.88f);
+        stroke(canvas, Color.WHITE, 26f, glowAlpha * 0.24f);
+        stroke(canvas, Color.WHITE, 15f, glowAlpha * 0.46f);
+        stroke(canvas, Color.WHITE, 7.5f, glowAlpha * 0.88f);
 
         fallbackPaint.setShader(null);
         stroke(canvas, rim, 3.0f, coreAlpha);
 
         if (flare > 0.01f && fallbackFlare != null) {
-            flarePaint.setAlpha(Math.round(255 * flare * 0.78f));
+            flarePaint.setAlpha(Math.round(255 * flare * 0.80f));
             canvas.drawCircle(width - edgeInset, anchorY, 100f * density, flarePaint);
         }
     }
@@ -558,6 +582,11 @@ public final class EdgeLightView extends View {
         return 0.5f - 0.5f * (float) Math.cos(Math.PI * clamp01(value));
     }
 
+    private static float quinticEase(float value) {
+        float t = clamp01(value);
+        return t * t * t * (t * (t * 6f - 15f) + 10f);
+    }
+
     private static float easeOutCubic(float value) {
         float inv = 1f - clamp01(value);
         return 1f - inv * inv * inv;
@@ -569,6 +598,25 @@ public final class EdgeLightView extends View {
 
     private static int withAlpha(int color, int alpha) {
         return (color & 0x00FFFFFF) | (Math.max(0, Math.min(255, alpha)) << 24);
+    }
+
+    private static int[] deriveHarmonics(int baseColor) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(baseColor, hsv);
+        float hue = hsv[0];
+        if (hsv[1] > 0.08f && (hue < 55f || hue > 315f)) {
+            // Warm amber/solar sector avoids muddy olive-green crossovers.
+            return new int[]{
+                    shiftHarmony(baseColor, 24f, 0.84f, 0.94f, 42f),
+                    shiftHarmony(baseColor, -26f, 0.86f, 0.92f, 12f),
+                    shiftHarmony(baseColor, -52f, 0.82f, 0.90f, 332f)
+            };
+        }
+        return new int[]{
+                shiftHarmony(baseColor, 54f, 0.88f, 0.90f, 195f),
+                shiftHarmony(baseColor, -40f, 0.86f, 0.92f, 250f),
+                shiftHarmony(baseColor, 106f, 0.84f, 0.88f, 310f)
+        };
     }
 
     private static int shiftHarmony(int baseColor, float hueDelta, float minSat, float valueScale, float achromaticHue) {

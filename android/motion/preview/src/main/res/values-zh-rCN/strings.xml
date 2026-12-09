@@ -6,4 +6,6 @@
     <string name="sample_listening">监听中</string>
     <string name="sample_paused">已暂停</string>
     <string name="dark_backdrop">深色背景</string>
+    <string name="cadence_idle">帧步调 · 播放后采样</string>
+    <string name="cadence_summary">帧步调 · 中位 %1$.2f ms（%2$d Hz · %3$d 帧）</string>
 </resources>
