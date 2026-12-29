@@ -24,11 +24,25 @@ stop() {
         done
         if running; then printf 'App bridge did not stop.\n' >&2; return 1; fi
     fi
-    rm -f pid ready apk key
+    rm -f pid ready
+    # A failed automatic restart must keep the original opt-in for a later check.
+    if [ "$operation" != recover ]; then rm -f apk key; fi
 }
 
 case "$operation" in
-    connect)
+    connect|recover)
+        if [ "$operation" = recover ]; then
+            # An explicit disconnect removes the pairing files. Never pair a new
+            # app, resume a disabled shortcut or wake a healthy app for a check.
+            if [ ! -s key ] || [ ! -s apk ] || [ ! -f ../power-voice/enabled ]; then
+                printf '%s\n' '{"appBridge":"skipped"}'
+                exit 0
+            fi
+            if running && [ -f ready ] && [ -r "$(cat apk)" ]; then
+                printf '%s\n' '{"appBridge":"running"}'
+                exit 0
+            fi
+        fi
         package=$(timeout 4 pm path --user current org.powervoice.android)
         install_path=${package#package:}
         case "$install_path" in
@@ -44,13 +58,17 @@ case "$operation" in
             printf 'Could not authorize the PowerVoice app connection.\n' >&2
             exit 1
         fi
+        if [ "$operation" = recover ] && [ "$(cat key)" != "$secret" ]; then
+            printf 'App pairing changed. Reconnect explicitly.\n' >&2
+            exit 1
+        fi
         if running && [ -f ready ] && [ "$(cat apk)" = "$install_path" ] &&
             [ "$(cat key)" = "$secret" ]; then
             printf '{"appBridge":"running"}\n'
             exit
         fi
         stop
-        printf '%s\n' "$secret" > key
+        if [ "$operation" != recover ]; then printf '%s\n' "$secret" > key; fi
         printf '%s\n' "$install_path" > apk
         CLASSPATH="$install_path" /system/bin/nohup /system/bin/setsid /system/bin/app_process /system/bin \
             --nice-name=pv-control org.powervoice.android.control.BridgeServer "$directory" "$install_path" \

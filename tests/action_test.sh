@@ -24,6 +24,8 @@ fi
 prefix='sh /data/local/tmp/power-voice/control.sh '
 destination=/data/local/tmp/power-voice
 case "$1" in
+    "$prefix"long" $destination"*) operation=long ;;
+    "$prefix"hold" $destination"*) operation=hold ;;
     "$prefix"action" $destination"*) operation=action ;;
     "$prefix"preview" $destination") operation=preview ;;
     "$prefix"stop" $destination") operation=stop ;;
@@ -84,6 +86,9 @@ case "${0##*/}" in
         printf '%s\n' "$*" >> edge_events
         printf 'Result: Bundle[{edgeAccepted=true}]\n'
         ;;
+    input)
+        printf '%s %s\n' "${0##*/}" "$*" >> commands
+        ;;
     cmd|am)
         if [ "${0##*/}:$1" = am:broadcast ]; then
             printf '%s\n' "$*" >> edge_events
@@ -104,7 +109,7 @@ case "${0##*/}" in
 esac
 ANDROID
 chmod 700 "$scratch/sdk/platform-tools/adb" "$scratch/action-tool"
-for tool in flock timeout pidof dumpsys settings content cmd am; do cp "$scratch/action-tool" "$scratch/$tool"; done
+for tool in flock timeout pidof dumpsys settings content cmd am input; do cp "$scratch/action-tool" "$scratch/$tool"; done
 cp "$root/device/action.sh" "$scratch/action.sh"
 cat > "$scratch/listener" <<'LISTENER'
 #!/bin/sh
@@ -130,16 +135,58 @@ activity_json='{"action":"activity","target":"com.example.app/.Public$Activity"}
 wifi='{"action":"wifi-settings","target":null}'
 
 test "$(power_voice action)" = "$default"
-test "$(power_voice snapshot)" = '{"installed":true,"serviceVersion":6,"status":{"state":"stopped","desired":"disabled","guardPid":0,"listenerPid":0,"lastAction":"none"},"selection":{"action":"chatgpt","target":null},"hold":{"minHoldMs":280,"maxHoldMs":2500},"edgeFeedback":false}'
+test "$(power_voice snapshot)" = '{"installed":true,"serviceVersion":12,"status":{"state":"stopped","desired":"disabled","guardPid":0,"listenerPid":0,"lastAction":"none"},"selection":{"action":"chatgpt","target":null},"hold":{"minHoldMs":280,"maxHoldMs":2500},"longHold":null,"edgeFeedback":false}'
 touch enabled
 dispatch
 assert_command 'cmd statusbar click-tile com.openai.chatgpt/com.openai.feature.voice.impl.quicktile.QuickTileService'
 test "$(cat last_action)" = dispatched
 
+test "$(power_voice long 850 wifi-settings)" = '{"thresholdMs":850,"selection":{"action":"wifi-settings","target":null}}'
+sh ./action.sh dispatch cue-requested:849
+assert_command 'cmd statusbar click-tile com.openai.chatgpt/com.openai.feature.voice.impl.quicktile.QuickTileService'
+sh ./action.sh dispatch release:850
+assert_command 'am start --user current -a android.settings.WIFI_SETTINGS'
+if power_voice long 280 chatgpt 2>/dev/null || power_voice long 2501 chatgpt 2>/dev/null; then exit 1; fi
+if power_voice hold 900 1800 2>/dev/null || power_voice hold 150 849 2>/dev/null; then exit 1; fi
+if power_voice long 900 app "bad;test" 2>/dev/null; then exit 1; fi
+test "$(power_voice long)" = '{"thresholdMs":850,"selection":{"action":"wifi-settings","target":null}}'
+test "$(power_voice long 900 app com.android.settings)" = '{"thresholdMs":900,"selection":{"action":"app","target":"com.android.settings"}}'
+sh ./action.sh dispatch cue-requested:2300
+assert_command 'am start --user current -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n com.android.settings/.Settings'
+previous=$(cat commands)
+if KEYGUARD=true sh ./action.sh dispatch release:900 2>/dev/null; then exit 1; fi
+test "$(cat commands)" = "$previous"
+test "$(sh ./action.sh long 4294967295 wifi-settings)" = '{"thresholdMs":4294967295,"selection":{"action":"wifi-settings","target":null}}'
+if sh ./action.sh long 4294967296 chatgpt 2>/dev/null; then exit 1; fi
+sh ./action.sh dispatch release:850
+assert_command 'cmd statusbar click-tile com.openai.chatgpt/com.openai.feature.voice.impl.quicktile.QuickTileService'
+sh ./action.sh dispatch release:4294967295
+assert_command 'am start --user current -a android.settings.WIFI_SETTINGS'
+test "$(power_voice long off)" = null
+test "$(power_voice action)" = "$default"
+printf 'Longer hold routing, boundaries, lock screen and removal passed.\n'
+
 test "$(power_voice action system-assistant)" = "$assistant"
 test "$(power_voice preview)" = "$assistant"
 assert_command 'am start --user current -a android.intent.action.ASSIST -p com.heytap.speechassist'
 test "$(cat last_action)" = dispatched
+
+test "$(power_voice action gemini)" = '{"action":"gemini","target":null}'
+dispatch
+assert_command 'am start --user current -n com.google.android.apps.bard/.shellapp.BardEntryPointActivity'
+test "$(power_voice action google-voice)" = '{"action":"google-voice","target":null}'
+dispatch
+assert_command 'am start --user current -n com.google.android.googlequicksearchbox/com.google.android.voicesearch.handsfree.HandsFreeActivity'
+test "$(power_voice action camera)" = '{"action":"camera","target":null}'
+dispatch
+assert_command 'am start --user current -a android.media.action.STILL_IMAGE_CAMERA'
+test "$(power_voice action media-toggle)" = '{"action":"media-toggle","target":null}'
+dispatch
+assert_command 'input keyevent 85'
+test "$(power_voice long 850 media-toggle)" = '{"thresholdMs":850,"selection":{"action":"media-toggle","target":null}}'
+sh ./action.sh dispatch release:850
+assert_command 'input keyevent 85'
+test "$(power_voice long off)" = null
 
 test "$(power_voice action app com.android.settings)" = "$app"
 test "$(power_voice action)" = "$app"
@@ -211,6 +258,11 @@ printf '0\n' > oem_setting
 test "$(power_voice stop)" = '{"state":"stopped","desired":"disabled","guardPid":0,"listenerPid":0,"lastAction":"none"}'
 test "$(cat oem_setting)" = 1
 test ! -e original_key
+test "$(sh "$CONTROL_SH" rearm "$scratch")" = '{"state":"stopped","desired":"disabled","guardPid":0,"listenerPid":0,"lastAction":"none"}'
+touch enabled
+printf 'failed\n' > state
+test "$(sh "$CONTROL_SH" rearm "$scratch")" = '{"state":"failed","desired":"enabled","guardPid":0,"listenerPid":0,"lastAction":"none"}'
+rm -f state enabled
 mkdir disabled-update
 cp listener "$root/device/guard.sh" "$root/device/control.sh" "$root/device/action.sh" disabled-update/
 test "$(sh ./disabled-update/control.sh install "$scratch" disabled-update keep-state)" = '{"state":"stopped","desired":"disabled","guardPid":0,"listenerPid":0,"lastAction":"none"}'
@@ -227,3 +279,18 @@ touch ready key
 test "$(sh "$root/device/bridge.sh" disconnect "$scratch")" = '{"appBridge":"stopped"}'
 test ! -e pid && test ! -e ready && test ! -e key
 printf 'A stale app-bridge PID cleared without stopping a different process.\n'
+test "$(sh "$root/device/bridge.sh" recover "$scratch")" = '{"appBridge":"skipped"}'
+test ! -e pid && test ! -e ready && test ! -e key
+
+mkdir power-voice power-voice-app
+printf 'fixture\n' > power-voice-app/key
+printf '%s\n' "$CONTROL_SH" > power-voice-app/apk
+printf '2147483646\n' > power-voice-app/pid
+touch power-voice-app/ready
+test "$(sh "$root/device/bridge.sh" recover "$scratch/power-voice-app")" = '{"appBridge":"skipped"}'
+touch power-voice/enabled
+test "$(sh "$root/device/bridge.sh" recover "$scratch/power-voice-app")" = '{"appBridge":"running"}'
+test "$(cat power-voice-app/key)" = fixture
+rm -f power-voice/enabled power-voice-app/key power-voice-app/apk power-voice-app/pid power-voice-app/ready power-voice-app/bridge.lock
+rmdir power-voice power-voice-app
+printf 'Bridge recovery honored a disabled listener and reused a healthy bridge.\n'

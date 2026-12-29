@@ -18,12 +18,20 @@ Usage: power-voice --serial SERIAL COMMAND [ARGS]
   status              Print current device status as one JSON object
   snapshot            Print device status, selected action and hold window
   app-connect         Connect the installed Android app to its local control service
+  app-recover         Restore a previously connected app for an enabled shortcut
   app-disconnect      Stop app control. Leave the physical shortcut in its current state
   hold                Show the saved hold window in milliseconds
   hold MIN_MS MAX_MS  Save a new window, effective on the next press
   hold reset          Restore the default window (280–2500 ms)
+  long                      Show the optional longer hold
+  long MS ACTION [TARGET]   Set the second action at MS through the maximum
+  long off                  Use the primary action for the entire hold window
   action                    Show the saved action (default: chatgpt)
   action chatgpt             Open ChatGPT Voice
+  action gemini              Open Gemini
+  action google-voice        Open Google hands-free voice search
+  action camera              Open the camera
+  action media-toggle        Toggle media play or pause
   action system-assistant    Open the ColorOS voice assistant
   action app PACKAGE         Open an app's launcher activity
   action activity COMPONENT Open an exported activity (package/.Activity)
@@ -83,12 +91,26 @@ case "$operation" in
     install)
         case "$#:${1-}" in 0:|1:--keep-state) ;; *) usage >&2; exit 2 ;; esac
         ;;
-    reinstall|start|stop|status|snapshot|rearm|preview|app-connect|app-disconnect)
+    reinstall|start|stop|status|snapshot|rearm|preview|app-connect|app-recover|app-disconnect)
         [ "$#" -eq 0 ] || { usage >&2; exit 2; }
+        ;;
+    long)
+        case "$#:${1-}" in
+            0:|1:off) ;;
+            2:*|3:*)
+                case "$1" in ''|*[!0-9]*) usage >&2; exit 2 ;; esac
+                case "$#:$2" in
+                    2:chatgpt|2:gemini|2:google-voice|2:camera|2:media-toggle|2:system-assistant|2:wifi-settings) ;;
+                    3:app|3:activity)
+                        case "$3" in ''|*[!a-zA-Z0-9_./\$]*) usage >&2; exit 2 ;; esac ;;
+                    *) usage >&2; exit 2 ;;
+                esac ;;
+            *) usage >&2; exit 2 ;;
+        esac
         ;;
     action)
         case "$#:${1-}" in
-            0:|1:chatgpt|1:system-assistant|1:wifi-settings) ;;
+            0:|1:chatgpt|1:gemini|1:google-voice|1:camera|1:media-toggle|1:system-assistant|1:wifi-settings) ;;
             2:app|2:activity)
                 case "$2" in ''|*[!a-zA-Z0-9_./\$]*) usage >&2; exit 2 ;; esac
                 ;;
@@ -283,8 +305,9 @@ case "$operation" in
     install) build_and_install "$@" ;;
     reinstall) reinstall_app ;;
     app-connect) app_bridge connect ;;
+    app-recover) app_bridge recover ;;
     app-disconnect) app_bridge disconnect ;;
-    hold|action|feedback) control "$operation" "$@" ;;
+    hold|long|action|feedback) control "$operation" "$@" ;;
     receiver)
         case "$1" in
             off) control receiver ;;

@@ -6,7 +6,7 @@ umask 077
 valid_action() {
     [ "$#" -ge 1 ] || return 1
     case "$1" in
-        chatgpt|system-assistant|wifi-settings) [ "$#" -eq 1 ] ;;
+        chatgpt|gemini|google-voice|camera|media-toggle|system-assistant|wifi-settings) [ "$#" -eq 1 ] ;;
         app|activity)
             [ "$#" -eq 2 ] || return 1
             package='[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+'
@@ -138,6 +138,10 @@ dispatch() {
     case "$mode" in
         chatgpt) timeout 5 cmd statusbar click-tile \
             com.openai.chatgpt/com.openai.feature.voice.impl.quicktile.QuickTileService ;;
+        gemini) activity -n com.google.android.apps.bard/.shellapp.BardEntryPointActivity ;;
+        google-voice) activity -n com.google.android.googlequicksearchbox/com.google.android.voicesearch.handsfree.HandsFreeActivity ;;
+        camera) activity -a android.media.action.STILL_IMAGE_CAMERA ;;
+        media-toggle) timeout 5 input keyevent 85 ;;
         system-assistant) activity -a android.intent.action.ASSIST -p com.heytap.speechassist ;;
         app) launch_app ;;
         activity) activity -n "$component" ;;
@@ -145,9 +149,70 @@ dispatch() {
     esac
 }
 
+valid_threshold() {
+    case "$1" in ''|0*|*[!0-9]*) return 1 ;; esac
+    # Android mksh wraps UINT32_MAX to -1. Avoid spawning a process on normal holds.
+    [ "${#1}" -lt 10 ] && return 0
+    [ "${#1}" -eq 10 ] || return 1
+    if [ -x /system/bin/test ]; then /system/bin/test "$1" -le 4294967295
+    else test "$1" -le 4294967295; fi
+}
+
+load_long() {
+    {
+        IFS=' ' read -r threshold mode component &&
+        ! IFS= read -r extra && [ -z "${extra-}" ]
+    } < long-action || return 1
+    valid_threshold "$threshold" && valid_action "$mode" ${component:+"$component"}
+}
+
+select_release() {
+    case "${1-}" in
+        cue-requested:*|release:*)
+            elapsed=${1#*:}
+            valid_threshold "$elapsed" || return 1
+            if [ -e long-action ]; then
+                load_long || return 1
+                if [ "${#elapsed}" -eq 10 ] && [ -x /system/bin/test ]; then
+                    if /system/bin/test "$elapsed" -ge "$threshold"; then return 0; fi
+                elif [ "${#threshold}" -le "${#elapsed}" ] && [ "$elapsed" -ge "$threshold" ]; then
+                    return 0
+                fi
+            fi
+            ;;
+    esac
+    load_action
+}
+
 operation=$1
 shift
 case "$operation" in
+    relay)
+        # Only load the APK already paired by the authenticated control bridge.
+        # Missing or replaced APKs leave the normal per-press provider fallback available.
+        IFS= read -r apk < ../power-voice-app/apk || exit 1
+        case "$apk" in /data/app/*/org.powervoice.android-*/base.apk) ;; *) exit 1 ;; esac
+        [ -r "$apk" ] && [ -r /system/framework/content.jar ] || exit 1
+        export CLASSPATH="$apk:/system/framework/content.jar"
+        exec /system/bin/app_process /system/bin --nice-name=pv-edge \
+            org.powervoice.android.control.EdgeCommand >/dev/null
+        ;;
+    long)
+        if [ "${1-}" = off ] && [ "$#" -eq 1 ]; then
+            rm -f long-action
+        elif [ "$#" -gt 0 ]; then
+            value=$1
+            shift
+            valid_threshold "$value" && valid_action "$@" || exit 2
+            write_record long-action "$value $1${2:+ $2}"
+        fi
+        if [ -e long-action ]; then
+            load_long || exit 1
+            printf '{"thresholdMs":%s,"selection":%s}\n' "$threshold" "$(receipt)"
+        else
+            printf 'null\n'
+        fi
+        ;;
     configure)
         if [ "$#" -gt 0 ]; then
             if ! valid_action "$@"; then
@@ -165,7 +230,8 @@ case "$operation" in
         receipt
         ;;
     dispatch)
-        if [ -f enabled ] && load_action && dispatch "$@"; then
+        if [ "$#" = 0 ]; then set -- release; fi
+        if [ -f enabled ] && select_release "${1-}" && dispatch "${1%%:*}"; then
             write_record last_action dispatched
         else
             write_record last_action skipped_or_failed

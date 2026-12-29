@@ -112,6 +112,17 @@ start_guard() {
     return 1
 }
 
+check_split() {
+    case "$1" in ''|0*|*[!0-9]*) return 2 ;; esac
+    # The Android shell's builtin test compares signed 32-bit values.
+    compare=test
+    if [ -x /system/bin/test ]; then compare=/system/bin/test; fi
+    [ "${#1}" -le 10 ] && "$compare" "$1" -gt "$2" && "$compare" "$1" -le "$3" || {
+        printf 'Keep the longer hold above the minimum and within the maximum, or turn it off.\n' >&2
+        return 2
+    }
+}
+
 case "$operation" in
     install)
         case "$#:${4-}" in
@@ -153,12 +164,31 @@ case "$operation" in
         service_status=$(status)
         saved_action=$(sh ./action.sh configure)
         saved_hold=$(./listener --hold)
-        printf '{"installed":true,"serviceVersion":6,"status":%s,"selection":%s,"hold":%s,"edgeFeedback":%s}\n' \
-            "$service_status" "$saved_action" "$saved_hold" "$(edge_feedback_state)"
+        longer=$(sh ./action.sh long)
+        printf '{"installed":true,"serviceVersion":12,"status":%s,"selection":%s,"hold":%s,"longHold":%s,"edgeFeedback":%s}\n' \
+            "$service_status" "$saved_action" "$saved_hold" "$longer" "$(edge_feedback_state)"
+        exit
+        ;;
+    long)
+        shift 2
+        if [ "$#" -gt 0 ] && [ "$1" != off ]; then
+            window=$(./listener --hold)
+            minimum=${window#*:}
+            minimum=${minimum%%,*}
+            maximum=${window##*:}
+            maximum=${maximum%?}
+            check_split "$1" "$minimum" "$maximum"
+        fi
+        sh ./action.sh long "$@"
         exit
         ;;
     hold)
         shift 2
+        if [ -e long-action ] && [ "$#" -gt 0 ]; then
+            read -r split rest < long-action
+            if [ "$1" = reset ]; then check_split "$split" 280 2500
+            else check_split "$split" "$1" "${2-}"; fi
+        fi
         ./listener --hold "$@"
         exit
         ;;
