@@ -13,3 +13,7 @@ trap cleanup EXIT
 javac -d "$scratch" "$root/android/app/src/main/java/org/powervoice/android/control/BridgeProtocol.java" \
     "$root/tests/BridgeProtocolTest.java"
 java -cp "$scratch" org.powervoice.android.control.BridgeProtocolTest
+
+javac -d "$scratch" "$root/android/app/src/main/java/org/powervoice/android/ui/feedback/CueOrder.java" \
+    "$root/tests/CueOrderTest.java"
+java -ea -cp "$scratch" org.powervoice.android.ui.feedback.CueOrderTest
