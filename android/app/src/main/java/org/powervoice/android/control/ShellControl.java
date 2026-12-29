@@ -35,7 +35,7 @@ public final class ShellControl implements PowerVoiceControl {
     }
 
     @Override public void refresh() {
-        execute("snapshot", Collections.emptyMap());
+        execute("snapshot", Collections.singletonMap("recoverEnabled", true));
     }
 
     @Override public void install() {
@@ -51,6 +51,14 @@ public final class ShellControl implements PowerVoiceControl {
         fields.put("action", action.command);
         fields.put("target", target);
         execute("action", fields);
+    }
+
+    @Override public void setLongAction(long threshold, DeviceSnapshot.Action action, String target) {
+        Map<String, Object> fields = new HashMap<>();
+        fields.put("thresholdMs", threshold);
+        fields.put("action", action == null ? "off" : action.command);
+        fields.put("target", target);
+        execute("long", fields);
     }
 
     @Override public void setHold(long minimum, long maximum) {

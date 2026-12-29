@@ -32,6 +32,8 @@ public final class BridgeProvider extends ContentProvider {
         requireShell();
         return switch (method) {
             case "pair" -> {
+                Context app = getContext().getApplicationContext();
+                new Thread(() -> EdgeFeedbackReceiver.warmUp(app), "PowerVoice warmup").start();
                 Bundle result = new Bundle();
                 result.putString(KEY, key(getContext()));
                 yield result;

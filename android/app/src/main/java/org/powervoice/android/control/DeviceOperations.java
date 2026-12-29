@@ -22,7 +22,7 @@ import java.util.zip.ZipFile;
 
 final class DeviceOperations {
     private static final String SUPPORTED_MODEL = "PKG110";
-    private static final int SERVICE_VERSION = 6;
+    private static final int SERVICE_VERSION = 12;
     private static final Path TEMP = Paths.get("/data/local/tmp");
     private static final Path DIRECTORY = TEMP.resolve("power-voice");
     private static final Path CONTROL = DIRECTORY.resolve("control.sh");
@@ -43,7 +43,11 @@ final class DeviceOperations {
                 switch (operation) {
                     case "install" -> installCore();
                     case "enable" -> requireSuccess(control(command.getBoolean("enabled") ? "start" : "stop"));
-                    case "action" -> setAction(command.getString("action"), command.getString("target"));
+                    case "long" -> {
+                        if (command.getString("action").equals("off")) requireSuccess(control("long", "off"));
+                        else setAction(command.getLong("thresholdMs"), command.getString("action"), command.getString("target"));
+                    }
+                    case "action" -> setAction(null, command.getString("action"), command.getString("target"));
                     case "hold" -> requireSuccess(control("hold", Long.toString(command.getLong("minimumMs")),
                             Long.toString(command.getLong("maximumMs"))));
                     case "reset-hold" -> requireSuccess(control("hold", "reset"));
@@ -52,7 +56,17 @@ final class DeviceOperations {
                     default -> throw new IOException("Unknown PowerVoice operation.");
                 }
             }
-            return new JSONObject().put("ok", true).put("data", readSnapshot()).toString();
+            JSONObject data = readSnapshot();
+            // Only the settings app refresh requests recovery. CLI snapshots remain read-only.
+            if ("snapshot".equals(operation) && command.optBoolean("recoverEnabled")
+                    && !data.optBoolean("needsUpdate") && data.has("status")) {
+                JSONObject status = data.getJSONObject("status");
+                if ("enabled".equals(status.optString("desired")) && "stopped".equals(status.optString("state"))) {
+                    // rearm rechecks intent under the same lock as an explicit stop.
+                    data.put("status", new JSONObject(requireSuccess(control("rearm"))));
+                }
+            }
+            return new JSONObject().put("ok", true).put("data", data).toString();
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             return failure("The device service was interrupted.");
@@ -62,13 +76,16 @@ final class DeviceOperations {
         }
     }
 
-    private void setAction(String action, String target) throws IOException, InterruptedException {
+    private void setAction(Long split, String action, String target) throws IOException, InterruptedException {
         if (action.length() > 30 || target.length() > 300) {
             throw new IOException("Invalid action or target.");
         }
-        String[] arguments = target.isEmpty() ? new String[]{"action", action}
-                : new String[]{"action", action, target};
-        requireSuccess(control(arguments));
+        List<String> args = new ArrayList<>();
+        args.add(split == null ? "action" : "long");
+        if (split != null) args.add(Long.toString(split));
+        args.add(action);
+        if (!target.isEmpty()) args.add(target);
+        requireSuccess(control(args.toArray(new String[0])));
     }
 
     private static String failure(String message) {
