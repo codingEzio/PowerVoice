@@ -28,6 +28,7 @@ static const int key_codes[KEY_COUNT] = { KEY_VOLUMEDOWN, KEY_VOLUMEUP, KEY_POWE
 static const char *const device_names[KEY_COUNT] = { "gpio-keys", "pmic_resin", "pmic_pwrkey" };
 static volatile sig_atomic_t action_pid;
 static volatile sig_atomic_t feedback_pid;
+static volatile sig_atomic_t second_feedback_pid;
 static volatile sig_atomic_t cancel_pid;
 
 static int open_inputs(struct pollfd *inputs)
@@ -108,6 +109,7 @@ static void reap_children(int signal_number)
     while ((child = waitpid(-1, NULL, WNOHANG)) > 0) {
         if (child == action_pid) action_pid = 0;
         if (child == feedback_pid) feedback_pid = 0;
+        if (child == second_feedback_pid) second_feedback_pid = 0;
         if (child == cancel_pid) cancel_pid = 0;
     }
     errno = saved_errno;
@@ -141,20 +143,24 @@ static bool launch_job(volatile sig_atomic_t *job, const char *operation, const 
     return child > 0;
 }
 
-static bool signal_feedback(const struct gesture *gesture, int relay, bool cancel)
+static bool signal_feedback(const struct gesture *gesture, int relay, bool cancel, bool second)
 {
     if (!cancel && access("edge_feedback", F_OK) != 0) return false;
-    if (send_edge_signal(relay, gesture->power_down_us, cancel)) return true;
+    // Provider delivery runs off the input loop. A second threshold gets a
+    // distinct token. A cancellation retires both tokens for this gesture.
+    const uint64_t token = gesture->power_down_us + (second || cancel ? 1 : 0);
+    if (send_edge_signal(relay, token, cancel)) return true;
     char press_id[32];
-    snprintf(press_id, sizeof press_id, "%" PRIu64, gesture->power_down_us);
-    return cancel ? launch_job(&cancel_pid, "cancel-cue", press_id)
-                  : launch_job(&feedback_pid, "cue", press_id);
+    snprintf(press_id, sizeof press_id, "%" PRIu64, token);
+    volatile sig_atomic_t *job = second ? &second_feedback_pid : &feedback_pid;
+    return launch_job(cancel ? &cancel_pid : job, cancel ? "cancel-cue" : "cue", press_id);
 }
 
-static int feedback_poll_timeout(const struct gesture *gesture)
+static int feedback_poll_timeout(const struct gesture *gesture, uint32_t second_ms)
 {
-    const uint64_t deadline = feedback_deadline_us(gesture);
+    uint64_t deadline = feedback_deadline_us(gesture);
     if (deadline == 0) return -1;
+    if (second_ms) deadline = gesture->power_down_us + UINT64_C(1000) * second_ms;
     struct timespec now;
     if (clock_gettime(CLOCK_MONOTONIC, &now) < 0) return -1;
     const uint64_t now_us = UINT64_C(1000000) * (uint64_t)now.tv_sec + (uint64_t)now.tv_nsec / 1000;
@@ -222,11 +228,13 @@ int main(int argc, char **argv)
     struct key_transition transitions[KEY_COUNT] = {0};
     bool valid_window = true;
     bool waiting_for_cue = false;
+    uint32_t second_ms = 0;
     bool requested_cue = false;
+    bool second_sent = false;
     FILE *ready = fopen("listener_ready", "w");
     if (ready == NULL || fclose(ready) != 0) return EXIT_FAILURE;
     for (;;) {
-        const int timeout = waiting_for_cue ? feedback_poll_timeout(&gesture) : -1;
+        const int timeout = waiting_for_cue ? feedback_poll_timeout(&gesture, second_ms) : -1;
         if (poll(inputs, WATCH_COUNT, timeout) < 0) {
             if (errno == EINTR) continue;
             perror("poll input");
@@ -237,12 +245,9 @@ int main(int argc, char **argv)
             *relay = -1;
         }
         if ((inputs[EDGE_WATCH].revents & POLLIN) != 0 && edge_feedback_changed(inputs[EDGE_WATCH].fd)) {
-            if (access("edge_feedback", F_OK) == 0) {
-                if (*relay < 0) *relay = open_edge_relay();
-            } else if (*relay >= 0) {
-                close(*relay);
-                *relay = -1;
-            }
+            // A bridge reconnect touches this file after pairing a replacement APK.
+            if (*relay >= 0) close(*relay);
+            *relay = access("edge_feedback", F_OK) == 0 ? open_edge_relay() : -1;
         }
         for (int key = 0; key < KEY_COUNT; ++key) {
             if (inputs[key].revents & (POLLERR | POLLHUP | POLLNVAL)) {
@@ -252,6 +257,7 @@ int main(int argc, char **argv)
         }
         bool activate = false;
         bool cue_on_release = false;
+        uint64_t held_ms = 0;
         for (;;) {
             // Separate evdev queues can both contain a complete press and release.
             for (enum key key = VOLUME_DOWN; key < KEY_COUNT; ++key) {
@@ -264,24 +270,44 @@ int main(int argc, char **argv)
             if (key == POWER && event.down && !gesture.down[POWER]) {
                 valid_window = read_hold_window(&window);
                 if (!valid_window) fprintf(stderr, "Cannot read the saved hold window.\n");
+                second_ms = 0;
+                second_sent = false;
                 waiting_for_cue = valid_window && window.min_ms < window.max_ms && access("edge_feedback", F_OK) == 0;
                 requested_cue = false;
             }
             const bool held = update_gesture(&gesture, key, event.down, event.time_us, window);
             if (held && valid_window) {
-                if (!activate) cue_on_release = !requested_cue;
+                if (!activate) {
+                    cue_on_release = !requested_cue;
+                    // If the keyguard was still up at the threshold, retry the same
+                    // token on release. A visible pulse continues without restarting.
+                    if (requested_cue && access("edge_feedback", F_OK) == 0) {
+                        send_edge_signal(*relay, gesture.power_down_us + second_sent, false);
+                    }
+                    held_ms = (event.time_us - gesture.power_down_us) / 1000;
+                }
                 activate = true;
                 requested_cue = false;
             } else if (requested_cue && (gesture.chord || !gesture.down[POWER])) {
-                signal_feedback(&gesture, *relay, true);
+                signal_feedback(&gesture, *relay, true, false);
                 requested_cue = false;
             }
         }
         // Process any queued release or volume event before the hold deadline.
-        if (activate) launch_job(&action_pid, "dispatch", cue_on_release ? NULL : "cue-requested");
-        if (waiting_for_cue && feedback_poll_timeout(&gesture) == 0) {
-            waiting_for_cue = false;
-            requested_cue = signal_feedback(&gesture, *relay, false);
+        if (activate) {
+            char release[40];
+            snprintf(release, sizeof release, "%s:%" PRIu64,
+                     cue_on_release ? "release" : "cue-requested", held_ms);
+            launch_job(&action_pid, "dispatch", release);
+            // Rebuild a lost command relay only on demand, never in an idle loop.
+            if (*relay < 0 && access("edge_feedback", F_OK) == 0) *relay = open_edge_relay();
+        }
+        if (waiting_for_cue && feedback_poll_timeout(&gesture, second_ms) == 0) {
+            // One further deadline only while a configured longer press is held.
+            second_sent = second_ms != 0;
+            requested_cue = signal_feedback(&gesture, *relay, false, second_sent) || requested_cue;
+            second_ms = second_ms ? 0 : second_cue_ms(gesture.hold);
+            waiting_for_cue = second_ms != 0;
         }
     }
 }

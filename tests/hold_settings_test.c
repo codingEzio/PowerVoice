@@ -19,6 +19,15 @@ int main(void)
     assert(read_hold_window(&window));
     assert(window.min_ms == 700 && window.max_ms == 1200);
 
+    assert(second_cue_ms(window) == 0);
+    FILE *split = fopen("long-action", "w");
+    assert(split && fputs("850 wifi-settings\n", split) >= 0 && fclose(split) == 0);
+    assert(second_cue_ms(window) == 850);
+    assert(second_cue_ms((struct hold_window){850, 2500}) == 0);
+    assert(second_cue_ms((struct hold_window){130, 849}) == 0);
+    assert(second_cue_ms((struct hold_window){130, 850}) == 850);
+    assert(remove("long-action") == 0);
+
     FILE *malformed = fopen("hold-window", "w");
     assert(malformed != NULL);
     assert(fputs("700 1200\nextra\n", malformed) >= 0);

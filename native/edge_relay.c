@@ -50,8 +50,7 @@ int open_edge_relay(void)
             dup2(ends[0], STDIN_FILENO) < 0) _exit(1);
         close(ends[0]);
         close(ends[1]);
-        execl("/system/bin/content", "content", "write", "--uri",
-              "content://org.powervoice.android.bridge/edge-relay", (char *)NULL);
+        execl("/system/bin/sh", "sh", "action.sh", "relay", (char *)NULL);
         _exit(1);
     }
     close(ends[0]);
@@ -65,7 +64,7 @@ int open_edge_relay(void)
 bool send_edge_signal(int relay, uint64_t press_id, bool cancel)
 {
     if (relay < 0) return false;
-    // Match the one-byte command and big-endian timestamp read by EdgeCueStream.
+    // Match the one-byte command and big-endian timestamp read by EdgeCommand.
     unsigned char frame[9] = { cancel ? 2 : 1 };
     for (int byte = 8; byte > 0; --byte) {
         frame[byte] = (unsigned char)press_id;

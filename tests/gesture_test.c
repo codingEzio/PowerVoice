@@ -42,6 +42,14 @@ int main(void)
     assert(press(default_hold_window, 2500000));
     assert(!press(default_hold_window, 2500001));
 
+    const uint32_t presets[] = {100, 130, 170, 220};
+    for (unsigned i = 0; i < sizeof presets / sizeof presets[0]; ++i) {
+        struct hold_window preset = { .min_ms = presets[i], .max_ms = 2500 };
+        assert(!press(preset, presets[i] * 1000 - 1));
+        assert(press(preset, presets[i] * 1000));
+        assert(!press(preset, 2500001));
+    }
+
     assert(!press(custom, 699999));
     assert(press(custom, 700000));
     assert(press(custom, 1200000));

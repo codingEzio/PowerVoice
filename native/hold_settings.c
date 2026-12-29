@@ -32,6 +32,19 @@ bool parse_hold_window(const char *minimum, const char *maximum, struct hold_win
     return true;
 }
 
+// Read only after the first cue. Dispatch validates the full record on release.
+uint32_t second_cue_ms(struct hold_window window)
+{
+    FILE *file = fopen("long-action", "r");
+    if (file == NULL) return 0;
+    char number[11], separator;
+    uint32_t split;
+    int fields = fscanf(file, "%10[0-9]%c", number, &separator);
+    fclose(file);
+    return fields == 2 && separator == ' ' && number[0] != '0' && parse_ms(number, &split)
+           && split > window.min_ms && split <= window.max_ms ? split : 0;
+}
+
 bool read_hold_window(struct hold_window *window)
 {
     FILE *file = fopen(hold_path, "r");
