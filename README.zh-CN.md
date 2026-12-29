@@ -10,9 +10,18 @@ PowerVoice 可设置一加 Ace 5 的实体电源键长按动作，默认打开 C
 用已授权的 USB ADB 连接一加 Ace 5，运行 `just redeploy` 构建并安装 PowerVoice。
 已有 APK 时可用 `just reinstall` 原位重装。需要使用快捷动作时，在 PowerVoice 里开启电源键快捷动作。
 在应用里可以切换和预览动作、调整长按时长和停用快捷动作。
-外观支持跟随系统、浅色、深色，以及青柠、蓝色主题。
+外观支持跟随系统、浅色、深色，以及青柠、蓝色和琥珀主题。
 开启「边缘光效」后，按到长按门槛时光会从电源键一侧扩散，松手触发动作。首次开启需要允许显示在其他应用上层。
-在「外观 → 预览边缘光效」可以单独查看效果。
+长按时间可选 100、130、170、220 毫秒，也可手动输入。时间过短可能误触。预览光效会默认播放 1.42 秒的边缘光，不会启动动作。关闭系统动画时仅短暂显示静态提示。
+
+滑动快捷栏可切换主操作，点选不会启动。快捷栏包含已安装的学习应用和最近四个应用。
+「添加长按第二档」默认关闭。打开后，第一次亮边后松手执行主操作。
+第二次亮边起至最长时限内松手只执行第二档。CLI 在序列号后可用
+`long`、`long 850 gemini` 和 `long off` 查看、设置或移除第二档。
+
+点极光、双星或棱镜即可预览并保存。三档速度分别为 0.92、1.42 和 1.98 秒，
+强度独立可调。仅在动画期间优先请求 120 Hz，实际刷新率由系统决定。
+设置同时应用于跨应用光效。
 
 应用和 CLI 共用手机上的设置与监听服务。关闭应用后，监听继续运行。[构建与架构](docs/android.md)
 主题和动效各有独立预览应用。[设计交接](docs/android.md#develop-the-theme-and-motion-independently)
@@ -29,6 +38,10 @@ PowerVoice 可设置一加 Ace 5 的实体电源键长按动作，默认打开 C
 ```sh
 ./bin/power-voice --serial DEVICE_SERIAL action
 ./bin/power-voice --serial DEVICE_SERIAL action chatgpt
+./bin/power-voice --serial DEVICE_SERIAL action gemini
+./bin/power-voice --serial DEVICE_SERIAL action google-voice
+./bin/power-voice --serial DEVICE_SERIAL action camera
+./bin/power-voice --serial DEVICE_SERIAL action media-toggle
 ./bin/power-voice --serial DEVICE_SERIAL action system-assistant
 ./bin/power-voice --serial DEVICE_SERIAL action app com.android.settings
 ./bin/power-voice --serial DEVICE_SERIAL action activity PACKAGE/.EXPORTED_ACTIVITY
@@ -36,7 +49,7 @@ PowerVoice 可设置一加 Ace 5 的实体电源键长按动作，默认打开 C
 ./bin/power-voice --serial DEVICE_SERIAL preview
 ```
 
-可切到 ColorOS 语音助手，不会更改 Android 默认助手。一次保存一个动作，立即生效，无需重启监听器。
+可切到 ColorOS 语音助手，不会更改 Android 默认助手。可保存一个主操作和一个第二档操作，立即生效，无需重启监听器。
 应用功能须提供可从外部启动的 Activity，不支持私有页面或桌面快捷方式。Wi-Fi 预设只打开设置，不修改 Wi-Fi。
 `preview` 不按电源键即可运行当前动作。它不验证物理按键或助手回答。
 
@@ -64,8 +77,8 @@ PowerVoice 可设置一加 Ace 5 的实体电源键长按动作，默认打开 C
 
 ### macOS 定时恢复
 
-需要 Python 3.9 或更新版本。给已安装 PowerVoice 的手机启用 LaunchAgent 后，Mac
-会在登录时和本地时间每天 **00:00、12:00** 检查一次。睡眠期间错过的检查会在唤醒时合并补跑。
+需要 Python 3.9 或更新版本。给已安装 PowerVoice 的手机启用 LaunchAgent 后，
+登录时及 Mac 唤醒期间每两分钟读取本机 ADB 设备列表。新连接在首次检测时检查，正常连接满 15 分钟后在下一次检测时复查。未连接时不会向手机发命令。仅恢复已启用的监听和之前配对过的控制服务，尊重手动停用与断开。
 恢复需要当时有已授权的 ADB 连接。
 
 ```sh

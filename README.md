@@ -13,9 +13,28 @@ Connect the OnePlus Ace 5 over authorized USB ADB and run `just redeploy` to
 build and install PowerVoice. `just reinstall` uses the APK you already built.
 Open PowerVoice to enable the power-button shortcut, choose or preview an
 action, and adjust the hold duration. Appearance offers
-system, light and dark modes with Lime and Blue palettes.
-Turn on **Edge light** to see the screen edges light up once the held key reaches the minimum duration.
+system, light and dark modes with Lime, Blue and Amber palettes.
+Turn on **Edge light** to see the screen edges light up once the held
+key reaches the minimum duration.
 Android asks permission to show it over your current app.
+
+Swipe the shortcut row to select a saved action. Selecting never
+launches it. The row includes installed study apps and up to four recent
+apps. **Add a longer hold** optionally assigns a second action. Release
+before the second pulse for the main action or from the second pulse
+through the maximum for the second action. Only one action runs.
+The CLI supports `long`, `long 850 gemini` and
+`long off` after the serial option. A new installation has one action.
+
+Tap Aurora, Orbit or Prism to preview the edge. The three speeds run
+for 0.92, 1.42 or 1.98 seconds. Set intensity separately. The 120 Hz
+preference requests a supported mode during motion only. The system
+can select a lower rate. These preferences also apply over other apps.
+
+Choose 100, 130, 170 or 220 ms in the hold editor, or enter an exact
+value. Short intervals can also recognize a normal tap. Preview light
+plays a sweep (1.42 seconds by default) without launching an action. Turning system
+animations off gives a brief static signal instead.
 
 The app and CLI use the same on-device settings and listener. The listener
 keeps running when you close the app. [Build and architecture](docs/android.md)
@@ -44,6 +63,10 @@ physical key events, including taps and Power + Volume combinations.
 ```sh
 ./bin/power-voice --serial DEVICE_SERIAL action
 ./bin/power-voice --serial DEVICE_SERIAL action chatgpt
+./bin/power-voice --serial DEVICE_SERIAL action gemini
+./bin/power-voice --serial DEVICE_SERIAL action google-voice
+./bin/power-voice --serial DEVICE_SERIAL action camera
+./bin/power-voice --serial DEVICE_SERIAL action media-toggle
 ./bin/power-voice --serial DEVICE_SERIAL action system-assistant
 ./bin/power-voice --serial DEVICE_SERIAL action app com.android.settings
 ./bin/power-voice --serial DEVICE_SERIAL action activity PACKAGE/.EXPORTED_ACTIVITY
@@ -52,7 +75,7 @@ physical key events, including taps and Power + Volume combinations.
 ```
 
 `system-assistant` opens the ColorOS assistant without changing Android's default
-assistant. Choose one action at a time. It stays saved on the phone and takes
+assistant. Choose one main action. It stays saved on the phone and takes
 effect without restarting the listener. For an app feature, use an activity
 the app exposes for external launch. Private screens and launcher shortcuts
 are not supported. The Wi-Fi preset opens settings and does not change Wi-Fi.
@@ -93,9 +116,14 @@ live under `/data/local/tmp/power-voice`.
 ### Scheduled recovery on macOS
 
 With Python 3.9 or later, install a per-user LaunchAgent for the previously
-installed phone. It checks at login and at **00:00 and 12:00** Mac local time.
-launchd combines any checks missed during sleep into one check on wake.
-Recovery requires an authorized ADB connection at check time.
+installed phone.
+
+At login and every two minutes while the Mac is awake, the agent reads
+the local ADB device list. A new authorized connection is checked on the
+first probe. Healthy connections are checked again on the first probe
+after 15 minutes. No phone command runs while disconnected. The agent
+restores an enabled listener and a previously paired control service. It
+respects explicit stop and app-disconnect.
 
 ```sh
 ./bin/power-voice agent install --serial DEVICE_SERIAL

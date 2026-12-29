@@ -59,7 +59,7 @@ The authorized shell starts the bridge on the phone. The app and bridge
 authenticate each connection using a pairing key and random challenges.
 The bridge listens on Android loopback only. A fresh installation starts with
 the shortcut off. Use **Enable power-button shortcut** in the app to turn it on.
-The action, hold window
+The primary action, optional long-action record, hold window
 and listener live at `/data/local/tmp/power-voice`. The bridge lives at
 `/data/local/tmp/power-voice-app`. Theme preferences stay in the app's
 private data.
@@ -77,14 +77,30 @@ For a source delivery, `just commit "message" path...` commits the named paths.
 
 **Edge light** is optional. Enable it in the app and follow the Android
 overlay permission prompt. When a held key reaches the minimum duration,
-PowerVoice requests the edge light. The whole perimeter lights together,
-then a wave of color and brightness moves around it before fading.
-Release within the configured window to launch the chosen action.
-While the listener and edge light are enabled, a protected local stream keeps
-the renderer ready. The app warms the shader offscreen once per process. Action
-launch on release runs independently of the stream. If the stream is unavailable,
-the listener can request the cue through the existing provider call.
-**Appearance → Preview edge light** shows the current palette in the app.
+PowerVoice requests a sweep from the key. If a second action is set,
+a second pulse marks its threshold. Release dispatches one action based
+on elapsed time. Threshold checks are independent of display timing.
+With edge feedback enabled, the native listener feeds a small command
+relay. It blocks on a pipe while idle. Each threshold invokes Android's
+content command inside the same process, so the provider request wakes
+the renderer even when ColorOS froze it. The relay uses the paired APK
+and the phone's /system/framework/content.jar. On phones without this
+command class, a closed pipe falls back to the per-cue provider command.
+Reconnecting the app refreshes the relay. No global power exception
+or always-on screen is required.
+
+The app warms the shader offscreen when paired. Action launch is
+independent of the light. A release retries the same cue token when
+the screen was locked at the threshold. Screen state, keyguard and
+permission checks run on every new cue. Mounting a window settles its
+token. A late volume chord cancels both thresholds. PowerVoice logs
+the first frame commit separately from action dispatch.
+**Preview edge light** plays the selected style, speed and intensity.
+Only animated pulses request a same-resolution display mode near 120 Hz.
+Use `python3 tests/frame_report.py FILE` on a `dumpsys gfxinfo
+org.powervoice.android framestats` capture taken during a pulse.
+Read the preview and overlay separately. Missing presentation timestamps
+mean the actual display cadence is unknown.
 This preview needs only the installed APK. The CLI's `feedback` command
 reads or toggles the cross-app setting.
 

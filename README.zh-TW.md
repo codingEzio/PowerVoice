@@ -10,9 +10,18 @@ PowerVoice 可設定 OnePlus Ace 5 的實體電源鍵長按動作，預設開啟
 用已授權的 USB ADB 連接一加 Ace 5，執行 `just redeploy` 建置並安裝 PowerVoice。
 已有 APK 時可用 `just reinstall` 原位重裝。需要使用捷徑時，在 PowerVoice 裡開啟電源鍵捷徑。
 在應用程式內可以切換及預覽動作、調整長按時間和停用捷徑。
-外觀支援跟隨系統、淺色、深色，以及萊姆、藍色主題。
+外觀支援跟隨系統、淺色、深色，以及萊姆、藍色和琥珀主題。
 開啟「邊緣光效」後，按到長按門檻時光會從電源鍵一側擴散，放開觸發動作。首次開啟需要允許顯示在其他應用程式上層。
-可在「外觀 → 預覽邊緣光效」單獨查看效果。
+長按時間可選 100、130、170、220 毫秒，也可手動輸入。時間過短可能誤觸。預覽光效會預設播放 1.42 秒的邊緣光，不會啟動動作。關閉系統動畫時僅短暫顯示靜態提示。
+
+滑動快捷列可切換主要動作，點選不會啟動。快捷列包含已安裝的學習應用程式和最近四個應用程式。
+「加入長按第二段」預設關閉。開啟後，第一次亮邊後放開執行主要動作。
+第二次亮邊起至最長時限內放開只執行第二段。CLI 在序號後可用
+`long`、`long 850 gemini` 和 `long off` 查看、設定或移除第二段。
+
+點選極光、雙星或稜鏡即可預覽並儲存。三段速度分別為 0.92、1.42 和 1.98 秒，
+強度獨立可調。僅在動畫期間優先請求 120 Hz，實際更新率由系統決定。
+設定同時套用至跨應用程式光效。
 
 應用程式和 CLI 共用手機上的設定與監聽服務。關閉應用程式後，監聽會繼續執行。[建置與架構](docs/android.md)
 主題和動效各有獨立預覽應用程式。[設計交接](docs/android.md#develop-the-theme-and-motion-independently)
@@ -29,6 +38,10 @@ PowerVoice 可設定 OnePlus Ace 5 的實體電源鍵長按動作，預設開啟
 ```sh
 ./bin/power-voice --serial DEVICE_SERIAL action
 ./bin/power-voice --serial DEVICE_SERIAL action chatgpt
+./bin/power-voice --serial DEVICE_SERIAL action gemini
+./bin/power-voice --serial DEVICE_SERIAL action google-voice
+./bin/power-voice --serial DEVICE_SERIAL action camera
+./bin/power-voice --serial DEVICE_SERIAL action media-toggle
 ./bin/power-voice --serial DEVICE_SERIAL action system-assistant
 ./bin/power-voice --serial DEVICE_SERIAL action app com.android.settings
 ./bin/power-voice --serial DEVICE_SERIAL action activity PACKAGE/.EXPORTED_ACTIVITY
@@ -36,7 +49,7 @@ PowerVoice 可設定 OnePlus Ace 5 的實體電源鍵長按動作，預設開啟
 ./bin/power-voice --serial DEVICE_SERIAL preview
 ```
 
-可切換到 ColorOS 語音助理，不會更改 Android 預設助理。一次儲存一個動作，立即生效，不必重啟監聽程式。
+可切換到 ColorOS 語音助理，不會更改 Android 預設助理。可儲存一個主要動作和一個第二段動作，立即生效，不必重啟監聽程式。
 應用程式功能須提供可從外部啟動的 Activity，不支援私有畫面或主畫面捷徑。Wi-Fi 預設只開啟設定，不修改 Wi-Fi。
 `preview` 不必按電源鍵即可執行目前動作。它不驗證實體按鍵或助理回覆。
 
@@ -64,8 +77,8 @@ PowerVoice 可設定 OnePlus Ace 5 的實體電源鍵長按動作，預設開啟
 
 ### macOS 定時復原
 
-需要 Python 3.9 或更新版本。為已安裝 PowerVoice 的手機啟用 LaunchAgent 後，Mac
-會在登入時和本地時間每天 **00:00、12:00** 檢查一次。睡眠期間錯過的檢查會在喚醒時合併補跑。
+需要 Python 3.9 或更新版本。為已安裝 PowerVoice 的手機啟用 LaunchAgent 後，
+登入時及 Mac 清醒期間每兩分鐘讀取本機 ADB 裝置列表。新連線在首次偵測時檢查，正常連線滿 15 分鐘後在下一次偵測時複查。未連線時不會向手機發指令。只恢復已啟用的監聽和之前配對過的控制服務，尊重手動停用與斷開。
 復原需要當時有已授權的 ADB 連線。
 
 ```sh
