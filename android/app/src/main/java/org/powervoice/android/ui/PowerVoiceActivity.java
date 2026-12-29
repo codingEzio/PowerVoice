@@ -33,6 +33,7 @@ public final class PowerVoiceActivity extends Activity implements PowerVoiceCont
 
     private PowerVoiceControl control;
     private ShortcutDialogs dialogs;
+    private ActionShelf actions;
     private PowerVoiceControl.Access access = PowerVoiceControl.Access.CONNECTING;
     private DeviceSnapshot snapshot;
     private boolean busy;
@@ -96,6 +97,8 @@ public final class PowerVoiceActivity extends Activity implements PowerVoiceCont
 
         control = new ShellControl(getApplicationContext());
         dialogs = new ShortcutDialogs(this, control);
+        actions = new ActionShelf(this, control, dialogs);
+        new LightStudio(this, () -> edgePreview.performClick());
 
         refresh.setOnClickListener(view -> control.refresh());
         preview.setOnClickListener(view -> {
@@ -159,6 +162,11 @@ public final class PowerVoiceActivity extends Activity implements PowerVoiceCont
         destination.putBoolean(AWAITING_OVERLAY_PERMISSION, awaitingOverlayPermission);
     }
 
+    @Override protected void onPause() {
+        EdgeLightPreview.cancel(this);
+        super.onPause();
+    }
+
     @Override protected void onDestroy() {
         dialogs.close();
         control.close();
@@ -197,6 +205,11 @@ public final class PowerVoiceActivity extends Activity implements PowerVoiceCont
 
     private void render() {
         boolean hasControls = snapshot != null && snapshot.hasControls();
+        actions.update(hasControls ? snapshot : null, busy);
+        setVisible(enabled, hasControls);
+        setVisible(edgeFeedback, hasControls);
+        setVisible(preview, hasControls);
+        setVisible(refresh, hasControls);
         setInteractive(refresh, !busy);
         setInteractive(edgePreview, true);
         setInteractive(preview, hasControls && !busy);
@@ -280,7 +293,13 @@ public final class PowerVoiceActivity extends Activity implements PowerVoiceCont
             showDetail(getText(R.string.restart_help), false);
             showPrimary(R.string.restart_listener, !busy, () -> control.setEnabled(true));
         } else {
-            showDetail(snapshot.target(), true);
+            if (snapshot.action() == DeviceSnapshot.Action.ACTIVITY) {
+                showDetail(snapshot.target(), true);
+            } else if (!snapshot.enabled()) {
+                showDetail(getText(R.string.off_hint), false);
+            } else {
+                showDetail(getString(R.string.press_hint, snapshot.minimumMs()), false);
+            }
             showPrimary(R.string.change_action, !busy, () -> dialogs.chooseAction(snapshot));
         }
 
@@ -290,7 +309,7 @@ public final class PowerVoiceActivity extends Activity implements PowerVoiceCont
         setVisible(permissionCard, needsOverlayPermission);
 
         duration.setText(getString(R.string.duration_range, snapshot.minimumMs(), snapshot.maximumMs()));
-        durationCaption.setText(getString(R.string.duration_cue_edit, snapshot.minimumMs()));
+        durationCaption.setText(getString(R.string.duration_cue_edit, snapshot.maximumMs()));
         lastAction.setText(switch (snapshot.lastAction()) {
             case "dispatched" -> R.string.last_dispatched;
             case "skipped_or_failed" -> R.string.last_skipped;
@@ -350,7 +369,7 @@ public final class PowerVoiceActivity extends Activity implements PowerVoiceCont
                 .show();
     }
 
-    private CharSequence appLabel(String packageName) {
+    CharSequence appLabel(String packageName) {
         PackageManager packages = getPackageManager();
         try {
             return packages.getApplicationLabel(packages.getApplicationInfo(packageName, 0));

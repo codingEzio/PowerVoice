@@ -41,6 +41,10 @@ final class ShortcutDialogs implements AutoCloseable {
     static int actionLabel(DeviceSnapshot.Action action) {
         return switch (action) {
             case CHATGPT -> R.string.action_chatgpt;
+            case GEMINI -> R.string.action_gemini;
+            case GOOGLE_VOICE -> R.string.action_google_voice;
+            case CAMERA -> R.string.action_camera;
+            case MEDIA_TOGGLE -> R.string.action_media_toggle;
             case SYSTEM_ASSISTANT -> R.string.action_assistant;
             case APP -> R.string.action_app;
             case ACTIVITY -> R.string.action_activity;
@@ -59,7 +63,7 @@ final class ShortcutDialogs implements AutoCloseable {
                 .setSingleChoiceItems(labels, snapshot.action().ordinal(), (dialog, choice) -> {
                     dialog.dismiss();
                     switch (actions[choice]) {
-                        case APP -> chooseApp();
+                        case APP -> chooseApp(name -> control.setAction(DeviceSnapshot.Action.APP, name));
                         case ACTIVITY -> specifyActivity(snapshot);
                         default -> control.setAction(actions[choice], "");
                     }
@@ -68,7 +72,7 @@ final class ShortcutDialogs implements AutoCloseable {
                 .show();
     }
 
-    private void chooseApp() {
+    void chooseApp(java.util.function.Consumer<String> selected) {
         AlertDialog pending = new AlertDialog.Builder(activity).setTitle(R.string.choose_app)
                 .setMessage(R.string.loading_apps).setNegativeButton(R.string.cancel, null).show();
         loading = pending;
@@ -80,7 +84,7 @@ final class ShortcutDialogs implements AutoCloseable {
                 }
                 pending.dismiss();
                 loading = null;
-                showApps(apps);
+                showApps(apps, selected);
             });
         });
     }
@@ -103,7 +107,7 @@ final class ShortcutDialogs implements AutoCloseable {
         return result;
     }
 
-    private void showApps(List<LauncherApp> apps) {
+    private void showApps(List<LauncherApp> apps, java.util.function.Consumer<String> selected) {
         AlertDialog.Builder dialog = new AlertDialog.Builder(activity).setTitle(R.string.choose_app)
                 .setNegativeButton(R.string.cancel, null);
         if (apps.isEmpty()) {
@@ -115,7 +119,7 @@ final class ShortcutDialogs implements AutoCloseable {
                 labels[i] = app.label + "\n" + app.packageName;
             }
             dialog.setItems(labels, (window, choice) ->
-                    control.setAction(DeviceSnapshot.Action.APP, apps.get(choice).packageName));
+                    selected.accept(apps.get(choice).packageName));
         }
         dialog.show();
     }
@@ -145,10 +149,26 @@ final class ShortcutDialogs implements AutoCloseable {
 
     void editDuration(DeviceSnapshot snapshot) {
         LinearLayout form = form();
+        LinearLayout presets = new LinearLayout(activity);
+        form.addView(presets);
         EditText minimum = input(form, R.string.minimum_ms, InputType.TYPE_CLASS_NUMBER, 10);
         EditText maximum = input(form, R.string.maximum_ms, InputType.TYPE_CLASS_NUMBER, 10);
-        minimum.setText(Long.toString(snapshot.minimumMs()));
-        maximum.setText(Long.toString(snapshot.maximumMs()));
+        minimum.setText(String.format(java.util.Locale.getDefault(), "%d", snapshot.minimumMs()));
+        maximum.setText(String.format(java.util.Locale.getDefault(), "%d", snapshot.maximumMs()));
+        for (int delay : new int[]{100, 130, 170, 220}) {
+            android.widget.Button preset = new android.widget.Button(activity);
+            preset.setText(String.format(java.util.Locale.getDefault(), "%d", delay));
+            preset.setContentDescription(activity.getString(R.string.hold_preset, delay));
+            preset.setPaddingRelative(0, 0, 0, 0);
+            preset.setAllCaps(false);
+            preset.setMinWidth(0);
+            preset.setOnClickListener(view -> {
+                minimum.setText(preset.getText());
+                minimum.setSelection(minimum.length());
+                maximum.setError(null);
+            });
+            presets.addView(preset, new LinearLayout.LayoutParams(0, -2, 1));
+        }
         AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(R.string.duration)
                 .setMessage(R.string.duration_help).setView(form)
                 .setNeutralButton(R.string.reset_default,
@@ -161,6 +181,10 @@ final class ShortcutDialogs implements AutoCloseable {
             long max = readMillis(maximum);
             if (min <= 0 || min > max || max > 4_294_967_295L) {
                 maximum.setError(activity.getText(R.string.duration_error));
+                return;
+            }
+            if (snapshot.longer() != null && (min >= snapshot.splitMs() || max < snapshot.splitMs())) {
+                maximum.setError(activity.getString(R.string.keep_split, snapshot.splitMs()));
                 return;
             }
             dialog.dismiss();
