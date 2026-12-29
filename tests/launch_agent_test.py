@@ -12,6 +12,12 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
 FAKE_ADB = """#!/bin/sh
+if [ "$1" = devices ]; then
+    if [ "$FIXTURE_STATE" != offline ]; then
+        printf 'fixture device transport_id:%s\\n' "$FIXTURE_TRANSPORT"
+    fi
+    exit 0
+fi
 case "$3 ${4-}" in
     "get-state ")
         [ "$FIXTURE_STATE" != offline ] && printf 'device\\n'
@@ -21,6 +27,11 @@ case "$3 ${4-}" in
         ;;
     "shell "*)
         case "$4" in
+            *"bridge.sh recover "*)
+                [ "$FIXTURE_STATE" != bridge_error ] || exit 1
+                echo '{"appBridge":"running"}'
+                exit 0
+                ;;
             *" rearm "*)
                 printf 'rearm\\n' >> "$HOME/adb-actions"
                 case "$FIXTURE_STATE" in
@@ -34,6 +45,7 @@ case "$3 ${4-}" in
                 case "$FIXTURE_STATE" in
                     disabled) state=stopped; desired=disabled ;;
                     racing_stop) state=stopped ;;
+                    bridge_error) state=running ;;
                 esac
                 ;;
         esac
@@ -67,13 +79,14 @@ class ScheduledRecoveryTest(unittest.TestCase):
                 ("disabled", "disabled", 0, False),
                 ("racing_stop", "disabled", 0, True),
                 ("failed", "failed", 1, False),
-                ("offline", "device_unavailable", 1, False),
+                ("bridge_error", "bridge_unavailable", 1, False),
+                ("offline", "device_unavailable", 0, False),
             ):
                 with self.subTest(state=state):
                     actions.unlink(missing_ok=True)
                     result = subprocess.run(
                         [sys.executable, ROOT / "host/launch_agent.py", "_tick"],
-                        env=dict(os.environ, HOME=scratch, FIXTURE_STATE=state),
+                        env=dict(os.environ, HOME=scratch, FIXTURE_STATE=state, FIXTURE_TRANSPORT=state),
                         text=True, capture_output=True, timeout=5,
                     )
                     self.assertEqual(result.returncode, exit_code, result.stderr)
@@ -82,6 +95,25 @@ class ScheduledRecoveryTest(unittest.TestCase):
                     self.assertTrue(receipt["checkedAt"])
                     self.assertNotIn("serial", receipt)
                     self.assertEqual(actions.exists(), rearm)
+                    if outcome in ("running", "rearmed"):
+                        self.assertEqual(receipt["phone"]["appBridge"], "running")
+                    if state == "running":
+                        # A second tick on the same transport must not touch the phone.
+                        subprocess.run(
+                            [sys.executable, ROOT / "host/launch_agent.py", "_tick"],
+                            env=dict(os.environ, HOME=scratch, FIXTURE_STATE="stopped", FIXTURE_TRANSPORT=state),
+                            check=True, timeout=5,
+                        )
+                        self.assertFalse(actions.exists())
+                        self.assertEqual(json.loads((data / "last-check.json").read_text()), receipt)
+                        receipt["checkedAt"] = "2020-01-01T00:00:00+00:00"
+                        (data / "last-check.json").write_text(json.dumps(receipt))
+                        subprocess.run(
+                            [sys.executable, ROOT / "host/launch_agent.py", "_tick"],
+                            env=dict(os.environ, HOME=scratch, FIXTURE_STATE="stopped", FIXTURE_TRANSPORT=state),
+                            check=True, timeout=5,
+                        )
+                        self.assertTrue(actions.exists())
 
             result = subprocess.run(
                 [sys.executable, ROOT / "host/launch_agent.py", "_check"],

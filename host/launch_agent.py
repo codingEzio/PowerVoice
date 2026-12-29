@@ -16,7 +16,8 @@ import tempfile
 
 
 LABEL = "org.powervoice.rearm"
-CHECK_HOURS = (0, 12)
+PROBE_INTERVAL = 120
+HEALTH_INTERVAL = 900
 ADB_TIMEOUT = 8
 SUCCESS = {"running", "rearmed", "disabled"}
 HOME = Path.home()
@@ -119,7 +120,8 @@ def install(serial):
         "ProgramArguments": [str(python), str(RUNNER / WORKER), "_tick"],
         "EnvironmentVariables": {"HOME": str(HOME)},
         "RunAtLoad": True,
-        "StartCalendarInterval": [{"Hour": hour, "Minute": 0} for hour in CHECK_HOURS],
+        "StartInterval": PROBE_INTERVAL,
+        "ProcessType": "Background",
     }
     files = {
         RUNNER / WORKER: ((source / WORKER).read_bytes(), 0o600),
@@ -173,12 +175,17 @@ def device_command(config, operation):
             connection = run([adb, "-s", config["serial"], "get-state"], env=env)
             if connection.returncode or connection.stdout.strip() != "device":
                 return {"state": "device_unavailable"}
-        result = run([RUNNER / CLI, "--serial", config["serial"], operation], env=env)
+        result = run([RUNNER / CLI, "--serial", config["serial"], operation], env=env,
+                     timeout=20 if operation == "app-recover" else ADB_TIMEOUT)
         if result.returncode:
             if "Expected OnePlus Ace 5" in result.stderr:
                 return {"state": "unsupported_device"}
             return {"state": f"{operation}_failed"}
         phone = json.loads(result.stdout)
+        if operation == "app-recover":
+            if phone.get("appBridge") in ("running", "skipped"):
+                return {"state": phone["appBridge"]}
+            return {"state": "bridge_failed"}
         if isinstance(phone, dict) and isinstance(phone.get("state"), str):
             return phone
     except subprocess.TimeoutExpired:
@@ -192,13 +199,39 @@ def timestamp():
     return datetime.now(timezone.utc).isoformat()
 
 
+def transport(config):
+    """Query the local ADB server only. Never connect or wake a phone."""
+    adb = Path(config["sdk"]) / "platform-tools/adb"
+    result = run([adb, "devices", "-l"])
+    if result.returncode:
+        raise RuntimeError("Cannot read the ADB device list.")
+    for line in result.stdout.splitlines():
+        fields = line.split()
+        if fields[:2] == [config["serial"], "device"]:
+            return next((x[13:] for x in fields[2:] if x.startswith("transport_id:")), "connected")
+    return None
+
+
 def check_phone(receipt_path):
     started = timestamp()
     config = read_json(CONFIG)
     if config is None:
         raise RuntimeError("Install the LaunchAgent first.")
 
-    phone = device_command(config, "status")
+    connection = None
+    if receipt_path == RECEIPT:
+        connection = transport(config)
+        previous = receipt_for(RECEIPT, config)
+        if previous and previous.get("transport") == connection:
+            if connection is None and previous["outcome"] == "device_unavailable":
+                return previous
+            age = (datetime.now(timezone.utc) - datetime.fromisoformat(previous["checkedAt"])).total_seconds()
+            if previous["outcome"] in SUCCESS | {"failed", "not_installed"} and 0 <= age < HEALTH_INTERVAL:
+                return previous
+    if receipt_path == RECEIPT and connection is None:
+        phone = {"state": "device_unavailable"}
+    else:
+        phone = device_command(config, "status")
     outcome = phone["state"]
     if phone.get("desired") == "disabled":
         outcome = "disabled"
@@ -211,8 +244,15 @@ def check_phone(receipt_path):
         elif outcome == "running":
             outcome = "rearmed"
 
+    if phone["state"] == "running" and phone.get("desired") == "enabled":
+        bridge = device_command(config, "app-recover")["state"]
+        phone["appBridge"] = bridge
+        if bridge not in ("running", "skipped"):
+            outcome = "bridge_unavailable"
+
     # Keep target identifiers in the local config, outside the reported receipt.
     receipt = {
+        "transport": connection,
         "startedAt": started,
         "checkedAt": timestamp(),
         "configuredAt": config["configuredAt"],
@@ -238,8 +278,10 @@ def status(live=False):
         "label": LABEL,
         "installed": definition is not None,
         **job_state(),
-        "scheduleHoursLocal": [slot["Hour"] for slot in definition["StartCalendarInterval"]]
+        "scheduleHoursLocal": [slot["Hour"] for slot in definition.get("StartCalendarInterval", [])]
         if definition else [],
+        "probeSeconds": definition.get("StartInterval") if definition else None,
+        "healthSeconds": HEALTH_INTERVAL if definition and definition.get("StartInterval") else None,
         "lastCheck": receipt_for(RECEIPT, config),
         "lastManualCheck": receipt_for(MANUAL_RECEIPT, config),
     }
@@ -275,6 +317,9 @@ def main():
             receipt = check_phone(MANUAL_RECEIPT if manual else RECEIPT)
         if manual:
             print(json.dumps(receipt))
+        # Unplugged is the normal idle state for a scheduled check.
+        if not manual and receipt["outcome"] == "device_unavailable":
+            return 0
         return int(receipt["outcome"] not in SUCCESS)
 
     args = parser.parse_args()
