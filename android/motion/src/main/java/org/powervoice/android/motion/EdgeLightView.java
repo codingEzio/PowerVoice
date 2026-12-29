@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.powervoice.android.motion;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -21,7 +19,7 @@ import android.view.Display;
 import android.view.RoundedCorner;
 import android.view.View;
 import android.view.WindowInsets;
-import android.view.animation.LinearInterpolator;
+import android.view.Choreographer;
 
 /** Shared renderer for one edge light in the app or in the system overlay. */
 public final class EdgeLightView extends View {
@@ -31,13 +29,13 @@ public final class EdgeLightView extends View {
     private static final long STATIC_DURATION_MS = 260;
     private static final float POWER_SIDE_POSITION = 0.43f;
 
-    // Sharp frame-1 full-perimeter recognition, continuous orbital & bilateral glide, clean finish.
-    private static final float IGNITION_END = 0.032f;
-    private static final float SNAP_END = 0.068f;
-    private static final float SWEEP_END = 0.88f;
-    private static final float FADE_START = 0.66f;
+    // A brief bloom by the key, two advancing fronts, then a slower release.
+    private static final float IGNITION_END = 0.065f;
+    private static final float SNAP_END = 0.16f;
+    private static final float SWEEP_END = 0.50f;
+    private static final float FADE_START = 0.61f;
 
-    private static final float EDGE_INSET_DP = 3.4f;
+    private static final float EDGE_INSET_DP = 2.4f;
     private static final float FALLBACK_CORNER_DP = 28f;
     private static final float MAX_INWARD_DP = 42f;
 
@@ -53,6 +51,7 @@ public final class EdgeLightView extends View {
             + "uniform float uChromaMix;\n"
             + "uniform float uGlowAlpha;\n"
             + "uniform float uCoreAlpha;\n"
+            + "uniform float uStyle;\n"
             + "uniform float uSnap;\n"
             + "uniform float uFlare;\n"
             + "uniform float uRetract;\n"
@@ -79,7 +78,7 @@ public final class EdgeLightView extends View {
             + "    if (dIn >= 42.0 || dOut >= 7.0) {\n"
             + "        return half4(0.0);\n"
             + "    }\n"
-            + "    float radialFade = smoothstep(42.0, 9.0, dIn) * smoothstep(7.0, 1.1, dOut);\n"
+            + "    float radialFade = (1.0 - smoothstep(9.0, 42.0, dIn)) * (1.0 - smoothstep(1.1, 7.0, dOut));\n"
             + "\n"
             + "    float bx = inner.x;\n"
             + "    float by = inner.y;\n"
@@ -117,26 +116,36 @@ public final class EdgeLightView extends View {
             + "    rel = rel - perim * floor(rel / perim);\n"
             + "    float s = rel / perim;\n"
             + "    float theta = s * TWO_PI;\n"
-            + "    float symPos = 0.5 - 0.5 * cos(theta);\n"
+            + "    float symPos = 2.0 * min(s, 1.0 - s);\n"
             + "\n"
-            + "    float waveDelta = (symPos - uWavePos) / 0.46;\n"
+            + "    float waveDelta = (symPos - uWavePos) / 0.21;\n"
             + "    float waveCrest = exp(-(waveDelta * waveDelta)) * uWaveStrength;\n"
-            + "    float ignitionGlow = exp(-(symPos / 0.062)) * uFlare;\n"
+            + "    float ignitionGlow = exp(-(symPos / 0.10)) * uFlare;\n"
+            + "    float reveal = 1.0 - smoothstep(uWavePos + 0.04, uWavePos + 0.33, symPos);\n"
+            + "    radialFade *= 0.20 + 0.80 * reveal;\n"
             + "\n"
-            + "    float breath = 0.5 + 0.5 * cos(theta * 2.0 - uOrbit * 3.85);\n"
-            + "    float energy = clamp(0.28 * breath + 0.72 * waveCrest + 0.34 * ignitionGlow + 0.16 * uSnap, 0.0, 1.22);\n"
+            + "    float breath = 0.5 + 0.5 * cos(theta * 3.0 - uOrbit * 5.6 + 0.8 * sin(theta + uOrbit * 4.0));\n"
+            + "    float energy = clamp(0.48 * breath + 0.62 * waveCrest + 0.34 * ignitionGlow + 0.16 * uSnap, 0.0, 1.22);\n"
             + "\n"
+            + "    if (uStyle < 0.5) {\n"
+            + "        energy += 0.22 + 0.2 * sin(5.0 * theta - 8.0 * uOrbit + dIn * 0.10);\n"
+            + "    } else if (uStyle < 1.5) {\n"
+            + "        float head = fract(2.0 * s - 1.65 * uOrbit);\n"
+            + "        float tail = smoothstep(0.22, 0.98, head) + 1.0 - smoothstep(0.0, 0.075, head);\n"
+            + "        radialFade *= clamp(0.16 + tail + 0.65 * waveCrest + ignitionGlow, 0.0, 1.0);\n"
+            + "        energy = 0.16 + 0.65 * tail + 0.3 * waveCrest;\n"
+            + "    }\n"
             + "    float dAbs = abs(sdf) / uDensity;\n"
             + "    float dCushion = dIn * 0.72 + dOut * 1.14;\n"
             + "    float cushion = exp(-(dCushion * dCushion) / (30.0 + 13.0 * energy - 7.0 * uRetract))\n"
-            + "            * (0.82 + 0.10 * waveCrest) * radialFade * uGlowAlpha;\n"
+            + "            * (0.35 + 0.08 * waveCrest) * radialFade * uGlowAlpha;\n"
             + "\n"
             + "    float dAurora = dIn * 0.88 + dOut * 2.6;\n"
-            + "    float auroraWidth = max(4.2, 9.4 + 10.2 * energy - 4.0 * uRetract);\n"
+            + "    float auroraWidth = max(4.2, 8.0 + 17.0 * energy - 4.0 * uRetract);\n"
             + "    float aurora = exp(-dAurora / auroraWidth) * (0.36 + 0.34 * energy) * radialFade * uGlowAlpha;\n"
             + "\n"
             + "    float dBand = dIn * 0.92 + dOut * 1.72;\n"
-            + "    float bandWidth = max(2.2, 3.8 + 2.2 * energy - 1.1 * uRetract);\n"
+            + "    float bandWidth = max(2.2, 3.1 + 4.4 * energy - 1.1 * uRetract);\n"
             + "    float bandRatio = dBand / bandWidth;\n"
             + "    float band = exp(-(bandRatio * bandRatio)) * (0.86 + 0.20 * waveCrest + 0.14 * breath) * radialFade * uGlowAlpha;\n"
             + "\n"
@@ -149,16 +158,17 @@ public final class EdgeLightView extends View {
             + "    float core = exp(-(coreRatio * coreRatio))\n"
             + "            * (0.92 + 0.22 * waveCrest + 0.26 * ignitionGlow + 0.18 * uSnap) * radialFade * uCoreAlpha;\n"
             + "\n"
-            + "    float travelAngle = theta - uOrbit * 3.70 + dIn * 0.020 + waveCrest * 0.40;\n"
-            + "    float c1 = 0.5 + 0.5 * cos(travelAngle);\n"
-            + "    float c2 = 0.5 + 0.5 * sin(travelAngle);\n"
-            + "    half3 pairA = mix(uHarmonicB.rgb, uGlow.rgb, half(c1));\n"
-            + "    half3 pairB = mix(uHarmonicA.rgb, uHarmonicC.rgb, half(c1));\n"
-            + "    half3 harmonicColor = mix(pairA, pairB, half(c2));\n"
-            + "    half3 spectral = mix(uGlow.rgb, harmonicColor, half(uChromaMix));\n"
-            + "    float rimBlend = clamp(0.16 + 0.38 * waveCrest + 0.24 * ribbonSpine + 0.22 * ignitionGlow + 0.20 * uSnap, 0.0, 0.76);\n"
-            + "    half3 ribbonColor = mix(spectral, uRim.rgb, half(rimBlend));\n"
-            + "\n"
+            + "    float phase = theta - uOrbit * 2.6 + dIn * 0.035 + waveCrest * 0.46;\n"
+            + "    if (uStyle < 0.5) phase += theta - 1.8 * uOrbit + 0.45 * breath + 0.02 * dIn;\n"
+            + "    if (uStyle > 0.5 && uStyle < 1.5) phase = 2.0 * theta - 10.367 * uOrbit;\n"
+            + "    float t = fract(phase / TWO_PI) * 4.0;\n"
+            + "    half blend = half(smoothstep(0.0, 1.0, fract(t)));\n"
+            + "    half3 spectrum = t < 1.0 ? mix(uGlow.rgb, uHarmonicA.rgb, blend)\n"
+            + "            : t < 2.0 ? mix(uHarmonicA.rgb, uHarmonicB.rgb, blend)\n"
+            + "            : t < 3.0 ? mix(uHarmonicB.rgb, uHarmonicC.rgb, blend)\n"
+            + "            : mix(uHarmonicC.rgb, uGlow.rgb, blend);\n"
+            + "    half3 spectral = mix(uGlow.rgb, spectrum, half(uChromaMix));\n"
+            + "    half3 ribbonColor = mix(spectral, uRim.rgb, half(0.08 + 0.22 * ignitionGlow));\n"
             + "    float a0 = clamp(cushion, 0.0, 1.0);\n"
             + "    half3 pm = uOutline.rgb * half(a0);\n"
             + "    float alpha = a0;\n"
@@ -168,7 +178,7 @@ public final class EdgeLightView extends View {
             + "    alpha = aLight + alpha * (1.0 - aLight);\n"
             + "\n"
             + "    float aCore = clamp(core, 0.0, 1.0);\n"
-            + "    half3 hotCore = mix(uRim.rgb, half3(1.0), half(clamp(0.14 + 0.26 * waveCrest + 0.20 * ignitionGlow + 0.22 * uSnap, 0.0, 0.68)));\n"
+            + "    half3 hotCore = mix(ribbonColor, half3(1.0), half(clamp(0.32 + 0.23 * waveCrest + 0.20 * ignitionGlow + 0.22 * uSnap, 0.0, 0.68)));\n"
             + "    pm = hotCore * half(aCore) + pm * half(1.0 - aCore);\n"
             + "    alpha = aCore + alpha * (1.0 - aCore);\n"
             + "\n"
@@ -194,7 +204,9 @@ public final class EdgeLightView extends View {
 
     private SweepGradient fallbackSweep;
     private RadialGradient fallbackFlare;
-    private ValueAnimator motion;
+    private final Choreographer.FrameCallback frame = this::advance;
+    private long firstFrameNanos;
+    private long durationNanos;
     private Runnable finished;
     private boolean started;
     private boolean staticMode;
@@ -203,15 +215,18 @@ public final class EdgeLightView extends View {
     private float cornerRadius;
     private float anchorY;
     private float clipMargin;
+    private final EdgeOptions options;
 
     public EdgeLightView(Context context, Colors colors) {
         super(context);
         density = getResources().getDisplayMetrics().density;
         rim = opaque(colors.rim());
-        glow = opaque(colors.glow());
+        options = EdgeOptions.read(context);
+        int[] palette = EdgeOptions.palette(options.style());
+        glow = options.style() == 2 ? opaque(colors.glow()) : palette[0];
         outline = opaque(colors.outline());
-
-        int[] harmonics = deriveHarmonics(glow);
+        int[] harmonics = options.style() == 2 ? deriveHarmonics(glow)
+                : new int[]{palette[1], palette[2], palette[3]};
         harmonicA = harmonics[0];
         harmonicB = harmonics[1];
         harmonicC = harmonics[2];
@@ -237,6 +252,7 @@ public final class EdgeLightView extends View {
         }
         try {
             RuntimeShader shader = new RuntimeShader(EDGE_AGSL);
+            shader.setFloatUniform("uStyle", (float) options.style());
             shader.setColorUniform("uRim", rim);
             shader.setColorUniform("uGlow", glow);
             shader.setColorUniform("uOutline", outline);
@@ -245,6 +261,7 @@ public final class EdgeLightView extends View {
             shader.setColorUniform("uHarmonicC", harmonicC);
             return shader;
         } catch (RuntimeException error) {
+            android.util.Log.w("PowerVoice", "Using the fallback edge renderer.", error);
             return null;
         }
     }
@@ -327,24 +344,26 @@ public final class EdgeLightView extends View {
         staticMode = false;
         progress = 0f;
         requestDisplayFrameRate();
-        motion = ValueAnimator.ofFloat(0f, 1f);
-        motion.setDuration(getResources().getInteger(R.integer.edge_light_duration_ms));
-        motion.setInterpolator(new LinearInterpolator());
-        motion.addUpdateListener(animation -> {
-            progress = (float) animation.getAnimatedValue();
-            invalidate();
-        });
-        motion.addListener(new AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(Animator animator) {
-                motion = null;
-                finish();
-            }
-        });
-        motion.start();
+        durationNanos = options.durationMs(getContext()) * 1_000_000L;
+        firstFrameNanos = -1;
+        invalidate();
+        Choreographer.getInstance().postFrameCallback(frame);
+    }
+
+    private void advance(long frameNanos) {
+        if (finished == null || !isAttachedToWindow()) return;
+        if (firstFrameNanos < 0) firstFrameNanos = frameNanos;
+        progress = (frameNanos - firstFrameNanos) / (float) durationNanos;
+        if (progress >= 1f || !ValueAnimator.areAnimatorsEnabled()) {
+            finish();
+            return;
+        }
+        invalidate();
+        Choreographer.getInstance().postFrameCallback(frame);
     }
 
     private void requestDisplayFrameRate() {
-        if (Build.VERSION.SDK_INT >= 35) {
+        if (Build.VERSION.SDK_INT >= 35 && options.highRate() && ValueAnimator.areAnimatorsEnabled()) {
             float rate = preferredFrameRate(getDisplay());
             if (rate > 0f) {
                 setRequestedFrameRate(rate);
@@ -352,20 +371,31 @@ public final class EdgeLightView extends View {
         }
     }
 
-    // Limit the hint to refresh rates supported at the existing resolution.
-    public static float preferredFrameRate(Display display) {
-        if (display == null) {
-            return 0f;
-        }
+    // Only modes at the active resolution are eligible. Android retains the final choice.
+    private static Display.Mode preferredMode(Display display) {
         Display.Mode active = display.getMode();
-        float peak = active.getRefreshRate();
+        Display.Mode best = active;
         for (Display.Mode mode : display.getSupportedModes()) {
             if (mode.getPhysicalWidth() == active.getPhysicalWidth()
-                    && mode.getPhysicalHeight() == active.getPhysicalHeight()) {
-                peak = Math.max(peak, mode.getRefreshRate());
+                    && mode.getPhysicalHeight() == active.getPhysicalHeight()
+                    && Math.abs(mode.getRefreshRate() - 120f) < Math.abs(best.getRefreshRate() - 120f)) {
+                best = mode;
             }
         }
-        return peak;
+        return best;
+    }
+
+    public static float preferredFrameRate(Display display) {
+        return display == null ? 0f : preferredMode(display).getRefreshRate();
+    }
+
+    public boolean requestMode(Display display, android.view.WindowManager.LayoutParams params) {
+        if (!options.highRate() || !ValueAnimator.areAnimatorsEnabled() || display == null) return false;
+        Display.Mode mode = preferredMode(display);
+        params.preferredDisplayModeId = mode.getModeId();
+        params.preferredRefreshRate = mode.getRefreshRate();
+        if (Build.VERSION.SDK_INT >= 35) params.setFrameRatePowerSavingsBalanced(false);
+        return true;
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -383,12 +413,7 @@ public final class EdgeLightView extends View {
 
     private void stopMotion() {
         removeCallbacks(finishStatic);
-        if (motion != null) {
-            motion.removeAllListeners();
-            motion.removeAllUpdateListeners();
-            motion.cancel();
-            motion = null;
-        }
+        Choreographer.getInstance().removeFrameCallback(frame);
     }
 
     private void finish() {
@@ -448,7 +473,7 @@ public final class EdgeLightView extends View {
         if (width <= 0 || height <= 0) {
             return;
         }
-        int[] ringColors = {glow, harmonicA, harmonicC, rim, harmonicB, glow};
+        int[] ringColors = {glow, harmonicA, harmonicB, harmonicC, glow};
         fallbackSweep = new SweepGradient(width * 0.52f, anchorY, ringColors, null);
         fallbackFlare = new RadialGradient(
                 width - edgeInset, anchorY, Math.max(1f, 110f * density),
@@ -466,35 +491,35 @@ public final class EdgeLightView extends View {
         }
 
         float p = clamp01(progress);
-        float sweepU = staticMode ? 0.40f : clamp01(p / SWEEP_END);
-        float wavePos = -0.06f + 1.28f * cosineEase(sweepU);
+        float sweepU = staticMode ? 1f : clamp01(p / SWEEP_END);
+        float wavePos = 1.22f * (1f - (1f - sweepU) * (1f - sweepU));
         float waveStrength = staticMode
                 ? 0.68f
                 : (0.88f + 0.12f * easeOutCubic(clamp01(p / IGNITION_END)))
                         * (1f - 0.46f * cosineEase(clamp01((p - 0.60f) / 0.38f)));
 
-        // First visible frame lights all sides and corners sharply at 92% and locks to 100%.
+        // Reveal starts near the physical button, even on the first frame.
         float ignitionAlpha = staticMode
                 ? 1f
-                : 0.92f + 0.08f * easeOutCubic(clamp01(p / IGNITION_END));
+                : 0.78f + 0.22f * easeOutCubic(clamp01(p / IGNITION_END));
         float snap = staticMode ? 0.25f : 1f - easeOutCubic(clamp01(p / SNAP_END));
 
         float fadeU = staticMode ? 0f : clamp01((p - FADE_START) / (1f - FADE_START));
         float retract = quinticEase(fadeU);
         float fade = 1f - retract;
 
-        float glowAlpha = ignitionAlpha * fade;
-        float coreAlpha = ignitionAlpha * fade * (1f - 0.18f * retract);
+        float glowAlpha = ignitionAlpha * fade * options.strength();
+        float coreAlpha = glowAlpha * (1f - 0.18f * retract);
 
         float flareIn = staticMode ? 1f : 0.90f + 0.10f * easeOutCubic(clamp01(p / IGNITION_END));
         float flareOut = staticMode ? 0.45f : 1f - cosineEase(clamp01((p - 0.04f) / 0.28f));
-        float flare = flareIn * flareOut * fade;
+        float flare = clamp01(flareIn * flareOut * fade * options.strength());
 
         // Continuous monotonic orbital glide from first frame through the final dissolve.
         float orbit = staticMode ? 0.30f : (p - 0.24f * p * p) / 0.76f;
         float chromaMix = staticMode
-                ? 0.82f
-                : 0.58f + 0.42f * (float) Math.sin(Math.PI * clamp01(p / 0.86f));
+                ? 1f
+                : 0.92f + 0.08f * (float) Math.sin(Math.PI * clamp01(p / 0.86f));
 
         if (agslShader != null && Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated()) {
             drawAgsl(canvas, width, height, wavePos, waveStrength, orbit, chromaMix,
@@ -604,33 +629,9 @@ public final class EdgeLightView extends View {
         float[] hsv = new float[3];
         Color.colorToHSV(baseColor, hsv);
         float hue = hsv[0];
-        if (hsv[1] > 0.08f && (hue < 55f || hue > 315f)) {
-            // Warm amber/solar sector avoids muddy olive-green crossovers.
-            return new int[]{
-                    shiftHarmony(baseColor, 24f, 0.84f, 0.94f, 42f),
-                    shiftHarmony(baseColor, -26f, 0.86f, 0.92f, 12f),
-                    shiftHarmony(baseColor, -52f, 0.82f, 0.90f, 332f)
-            };
-        }
-        return new int[]{
-                shiftHarmony(baseColor, 54f, 0.88f, 0.90f, 195f),
-                shiftHarmony(baseColor, -40f, 0.86f, 0.92f, 250f),
-                shiftHarmony(baseColor, 106f, 0.84f, 0.88f, 310f)
-        };
-    }
-
-    private static int shiftHarmony(int baseColor, float hueDelta, float minSat, float valueScale, float achromaticHue) {
-        float[] hsv = new float[3];
-        Color.colorToHSV(baseColor, hsv);
-        if (hsv[1] <= 0.08f) {
-            hsv[0] = achromaticHue;
-            hsv[1] = 0.34f;
-            hsv[2] = Math.max(0.82f, hsv[2]);
-        } else {
-            hsv[0] = (hsv[0] + hueDelta + 360f) % 360f;
-            hsv[1] = Math.max(hsv[1], minSat);
-            hsv[2] = Math.max(0.65f, Math.min(1f, hsv[2] * valueScale));
-        }
-        return Color.HSVToColor(hsv);
+        // Keep the selected accent as the origin and travel through neighboring hues.
+        if (hue < 55f || hue > 315f) return new int[]{0xFFFF527F, 0xFFA565FF, 0xFF518BFF};
+        if (hue < 165f) return new int[]{0xFF00DCCB, 0xFF527AFF, 0xFFCE64FF};
+        return new int[]{0xFF9164FF, 0xFFFF508F, 0xFFFFAC65};
     }
 }
