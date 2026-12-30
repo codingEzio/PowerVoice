@@ -1,0 +1,20 @@
+id = "powervoice-rearm"
+name = "X-PowerVoice"
+kind = "job"
+status = "active"
+managed = true
+exempt = false
+autostart = true
+data_paths = ["~/Library/Application Support/PowerVoice", "@project/Local"]
+config_paths = ["~/Library/Application Support/PowerVoice/agent.json"]
+git_policy = "private"
+paths = "portable"
+
+[backup]
+"policy" = "preserve in place"
+
+[run]
+"cmd" = ["@host/PYTHON", "~/Library/Application Support/PowerVoice/runner/host/launch_agent.py", "_tick"]
+"env" = { "HOME" = "~" }
+"interval_sec" = 120
+"launchd" = { "ProcessType" = "Background" }

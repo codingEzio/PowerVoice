@@ -5,11 +5,11 @@ _default:
 
 # Build the Android debug APK.
 build:
-    ./android/gradlew -p android :app:assembleDebug
+    ./android/gradlew -p android --offline --no-daemon --max-workers=3 ${ZP_GRADLE_REFRESH:+--rerun-tasks} :app:assembleDebug
 
 # Build, lint, and check the app and host tools.
 check:
-    ./android/gradlew -p android :app:assembleDebug :app:lintDebug
+    ./android/gradlew -p android --offline --no-daemon --max-workers=3 :app:assembleDebug :app:lintDebug
     sh tests/check.sh
     sh tests/bridge_check.sh
     python3 tests/launch_agent_test.py
@@ -61,3 +61,29 @@ push:
         exit 1
     fi
     printf 'origin/main %s\n' "$commit"
+
+# Z-Platform manages launchd and the per-project staging directory.
+zp_root := env("ZP_ROOT", "../Z-Platform")
+
+dev:
+    zp status powervoice-rearm
+
+test:
+    python3 -B "{{zp_root}}/recipe.py" test bin/power-voice host/launch_agent.py tests/launch_agent_test.py
+
+lint:
+    python3 -B "{{zp_root}}/recipe.py" python host/launch_agent.py
+    bash -n tests/check.sh
+
+install:
+    cmp host/launch_agent.py "$HOME/Library/Application Support/PowerVoice/runner/host/launch_agent.py"
+    test -s android/app/build/outputs/apk/debug/app-debug.apk
+    python3 -B "{{zp_root}}/recipe.py" install
+
+clean:
+    python3 -B "{{zp_root}}/recipe.py" clean
+
+# The test recipe runs this target in a disposable checkout.
+_zp-test:
+    test -n "$ZP_TEST_HOME" && test "$HOME" = "$ZP_TEST_HOME"
+    python3 -B tests/launch_agent_test.py
